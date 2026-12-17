@@ -1,0 +1,606 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><title>Gate Run • The Drift • Sector Lab v0.5.0</title>
+<style>
+*{box-sizing:border-box;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+body{margin:0;color:#eceada;background:#061019;font:14px system-ui;overflow:hidden;--a:#ffc16d;--c:#79e7d3;--l:#516069}
+canvas{display:block;touch-action:none}#sky,#hud,#veil{position:fixed;inset:0;width:100%;height:100%}#hud{pointer-events:none;inset:max(6px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(7px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));width:auto;height:auto;font:700 12px monospace}
+button{pointer-events:auto;touch-action:manipulation;cursor:pointer;color:inherit;border:1px solid #847c69;border-radius:5px;background:linear-gradient(#414543,#252928 55%,#161e21);font:700 12px system-ui;letter-spacing:.45px;text-transform:uppercase;box-shadow:inset 0 2px #ffffff18,0 3px #080e13;padding:10px 15px;min-height:40px}
+button:active,.down{filter:brightness(1.6);transform:translateY(2px)}button:disabled{opacity:.45}button:hover{border-color:var(--a)}button.hot{background:linear-gradient(#ffd38a,#dc9343);color:#191914}#hud button{touch-action:none}
+header,.row{display:flex;align-items:center;gap:7px;flex-wrap:wrap}header{justify-content:space-between}#stats,#course,#notice{background:#07131ce0;padding:8px 12px;border-left:3px solid var(--a);border-radius:2px}#course{position:absolute;left:50%;top:48px;transform:translateX(-50%);text-align:center;color:var(--c);border:0;max-width:60%;width:max-content}#notice{position:absolute;bottom:60px;left:50%;transform:translateX(-50%);width:max-content;max-width:46%;text-align:center;border:0;color:var(--a)}#notice:empty{display:none}
+#joy{position:absolute;left:13px;bottom:12px;width:clamp(110px,31vh,162px);aspect-ratio:1;pointer-events:auto;touch-action:none;border-radius:50%;background:radial-gradient(circle,#43515e66,#0d1925aa 61%,#615b4b90 63%,#12202a90 68%);border:2px solid #bca78499;display:grid;place-items:center}#knob{border-radius:50%;width:40%;aspect-ratio:1;border:2px solid #d4b882;background:radial-gradient(#515653,#253135);box-shadow:0 3px 10px #000}
+#brake,#fire,#boost,#act{position:absolute;bottom:6px}#brake{right:97px;height:57px}#fire{right:4px;background:linear-gradient(#bb5841,#67251e);width:83px;height:84px;border-color:#fc9a72;border-radius:42px}#boost{right:89px;bottom:72px;color:var(--a)}#act{left:50%;transform:translateX(-50%);white-space:nowrap}
+#veil{display:grid;place-items:center;background:#050d15ae;backdrop-filter:blur(5px);padding:10px max(12px,env(safe-area-inset-left),env(safe-area-inset-right))}#veil[hidden], [hidden]{display:none!important}
+#panel{width:min(835px,100%);max-height:100%;overflow:auto;border:1px solid #71818a;border-top:3px solid var(--a);background:linear-gradient(125deg,#20303b,#0c1822 75%);padding:clamp(12px,3vh,26px);box-shadow:0 22px 80px #0008;border-radius:5px}
+h1,h2,p{margin:0 0 10px}h1{font-size:clamp(28px,6vh,56px);letter-spacing:-1px;font-style:italic;font-weight:900}h2{font-size:20px}p{color:#bbccd5;line-height:1.45}small,b{color:var(--a)}small{font:700 12px monospace;letter-spacing:1px}em{color:var(--c);font-style:normal}.box{padding:12px;background:#06131bab;border:1px solid #374752;border-radius:4px;margin:9px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}#map{width:min(100%,105vh);height:auto;background:#050a11;border:1px solid #62737e;margin:6px auto;cursor:crosshair}
+@media(max-height:500px),(max-width:700px){#hud{font-size:10px}button{font-size:11px;padding:7px 10px;min-height:35px}#stats,#course,#notice{padding:5px 7px}#course{top:39px}#joy{left:3px;bottom:4px}#brake{height:43px;right:82px}#fire{height:69px;width:69px}#boost{bottom:56px;right:76px}#notice{bottom:47px;max-width:40%}body{font-size:13px}#panel{padding:10px}}
+@media(orientation:portrait){#course{top:78px;max-width:95%}#notice{bottom:189px;max-width:90%}#act{bottom:142px}#joy{width:120px}#stats{width:100%}}
+#lockBtn,#aux{position:absolute;right:5px;bottom:98px;min-height:35px;padding:7px 12px}#aux{bottom:143px;background:#803c31}.box .row{margin-top:5px}button:disabled{opacity:.62}
+@media(max-height:520px){#lockBtn{bottom:84px}#aux{bottom:125px}#course{max-width:55%}}
+#aim5{position:absolute;right:93px;bottom:122px;min-height:35px}#aim5.active{background:#ffc16d;color:#091620}
+@media(max-height:520px){#aim5{right:79px;bottom:101px}}
+</style>
+<canvas id="sky"></canvas><div id="hud"><header><div id="stats"></div><div class="row"><button onclick="chart()">Chart</button><button onclick="pause()">Log Ⅱ</button></div></header><div id="course"></div><div id="joy"><div id="knob"></div></div><button id="brake">Brake</button><button id="boost">Boost</button><button id="aim5" onclick="toggleAim()">Aim</button><button id="lockBtn"  onclick="cycle()">Lock</button><button id="aux">Aux</button><button id="fire">Fire</button><div id="notice"></div><button id="act" class="hot" onclick="interact()"></button></div>
+<div id="veil"><div id="panel"></div></div><script>
+'use strict';
+const $=id=>document.getElementById(id),C=$('sky'),c=C.getContext('2d'),W=16200,H=10125,TAU=Math.PI*2,saveKey='gateRun.sector.040',activeMode='manual',clamp=(n,a,b)=>Math.max(a,Math.min(b,n)),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),angle=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x),speed=o=>Math.hypot(o.vx,o.vy),wrap=x=>Math.atan2(Math.sin(x),Math.cos(x)),rotate=(p,a,t)=>{p.a+=clamp(wrap(a-p.a),-t,t);return wrap(a-p.a)},face=a=>['E','SE','S','SW','W','NW','N','NE'][(Math.round(a*4/Math.PI)+8)%8],mint='#80efda',gold='#ffbd69',red='#ff725f',ice='#afc7ff'
+const ART52={"hulls":{"arrow":{"format":"space-privateer-vector-editor","version":1,"title":"Arrow","layers":[{"name":"Engine housings","fill":"#344b5c","points":[[4,27],[23,27],[22,45],[14,49],[6,43]],"mirror":true,"visible":true},{"name":"Hull silhouette","fill":"#1c3040","points":[[0,-56],[29,-47],[39,-36],[14,-37],[21,2],[40,8],[55,26],[58,54],[36,34],[19,33],[15,38],[0,38]],"mirror":true,"visible":true},{"name":"Outer wing plates","fill":"#3b5870","points":[[21,4],[39,10],[53,27],[56,50],[38,32],[11,31],[12,20],[23,14]],"mirror":true,"visible":true},{"name":"Wing bevels","fill":"#233f53","points":[[14,20],[22,16],[43,20],[51,29],[53,44],[41,31],[13,29]],"mirror":true,"visible":true},{"name":"Upper Wing Plate","fill":"#3b5870","points":[[10,-51],[26,-47],[36,-37],[15,-38]],"mirror":true,"visible":true},{"name":"Nose armor","fill":"#67889a","points":[[0,-54],[8,-51],[12,-39],[20,13],[10,19],[9,32],[0,32]],"mirror":true,"visible":true},{"name":"Wing trim","fill":"#58c8d1","points":[[23,6],[38,11],[45,19],[25,15]],"mirror":true,"visible":true},{"name":"Cockpit recess","fill":"#142735","points":[[0,-33],[8,-30],[12,-19],[12,-9],[0,-9]],"mirror":true,"visible":true},{"name":"Canopy","fill":"#96f0e8","points":[[0,-30],[7,-27],[10,-18],[10,-11],[0,-11]],"mirror":true,"visible":true},{"name":"Nozzle lips","fill":"#91aeb8","points":[[7,40],[21,40],[18,45],[11,45]],"mirror":true,"visible":true}],"sockets":{"enginePort":[-14,37],"engineStarboard":[14,37],"weaponPort":[-31,18],"weaponStarboard":[31,18],"sensor":[0,-43],"turret":[0,8]},"rad":79.2464510246358},"boomerang":{"format":"space-privateer-vector-editor","version":1,"title":"Boomerang","layers":[{"name":"Engine housings","fill":"#344b5c","points":[[32,31],[51,32],[52,50],[43,50],[35,42]],"mirror":true,"visible":true},{"name":"Hull silhouette","fill":"#1c3040","points":[[0,-56],[11,-53],[21,-42],[38,-21],[50,-2],[54,23],[56,43],[33,42],[21,19],[0,16]],"mirror":true,"visible":true},{"name":"Outer wing plates","fill":"#3b5870","points":[[31,-26],[48,-1],[52,22],[54,41],[35,40],[21,14]],"mirror":true,"visible":true},{"name":"Wing bevels","fill":"#233f53","points":[[25,19],[38,20],[51,22],[53,40],[37,39]],"mirror":true,"visible":true},{"name":"Nose armor","fill":"#67889a","points":[[0,-52],[10,-50],[19,-39],[29,-27],[24,-7],[19,17],[0,15]],"mirror":true,"visible":true},{"name":"Wing trim","fill":"#58c8d1","points":[[32,-22],[47,0],[49,13],[27,-2]],"mirror":true,"visible":true},{"name":"Cockpit recess","fill":"#142735","points":[[0,-36],[10,-33],[22,-24],[18,-11],[0,-9]],"mirror":true,"visible":true},{"name":"Canopy","fill":"#96f0e8","points":[[0,-32],[9,-29],[19,-23],[16,-13],[0,-11]],"mirror":true,"visible":true},{"name":"Nozzle lips","fill":"#91aeb8","points":[[39,44],[51,44],[51,49],[44,49]],"mirror":true,"visible":true}],"sockets":{"enginePort":[-45,42],"engineStarboard":[45,42],"weaponPort":[-42,6],"weaponStarboard":[42,6],"sensor":[0,-46],"turret":[0,3]},"rad":72.13875518748573},"hauler":{"format":"space-privateer-vector-editor","version":1,"title":"hauler","layers":[{"name":"Engine housings","fill":"#344b5c","points":[[15,24],[27,25],[27,41],[19,46],[10,42]],"mirror":true,"visible":true},{"name":"Hull silhouette","fill":"#243641","points":[[0,-53],[16,-48],[25,-14],[54,1],[58,34],[28,29],[17,31],[11,43],[0,43]],"mirror":true,"visible":true},{"name":"Shoulder plating","fill":"#486576","points":[[23,-13],[53,2],[57,32],[26,27],[21,2]],"mirror":true,"visible":true},{"name":"Cargo armor","fill":"#7b99a3","points":[[0,-50],[15,-46],[22,-10],[20,2],[24,24],[13,24],[10,39],[0,40]],"mirror":true,"visible":true},{"name":"Safety trim","fill":"#dca352","points":[[23,-10],[52,3],[53,10],[21,1]],"mirror":true,"visible":true},{"name":"Cockpit recess","fill":"#203341","points":[[0,-25],[12,-25],[16,-15],[8,-8],[0,-6]],"mirror":true,"visible":true},{"name":"Canopy","fill":"#9ce1d9","points":[[0,-22],[10,-22],[13,-16],[8,-11],[0,-8]],"mirror":true,"visible":true},{"name":"Nozzle lips","fill":"#91aeb8","points":[[16,37],[26,37],[23,42],[14,42]],"mirror":true,"visible":true}],"sockets":{"enginePort":[-22,35],"engineStarboard":[22,35],"weaponPort":[-41,8],"weaponStarboard":[41,8],"sensor":[0,-38],"turret":[0,9]},"rad":67.23094525588644},"lotus":{"format":"space-privateer-vector-editor","version":1,"title":"Lotus","layers":[{"name":"Engine housings","fill":"#344b5c","points":[[3,30],[18,30],[17,47],[3,47]],"mirror":true,"visible":true},{"name":"Hull silhouette","fill":"#1c3040","points":[[0,-56],[9,-49],[18,-7],[23,-4],[24,15],[50,8],[57,16],[28,45],[16,44],[12,40],[0,40]],"mirror":true,"visible":true},{"name":"Outer wing plates","fill":"#3b5870","points":[[16,-6],[22,-2],[23,18],[49,9],[55,16],[27,43],[18,42],[8,32]],"mirror":true,"visible":true},{"name":"Wing bevels","fill":"#233f53","points":[[17,25],[37,31],[27,41],[20,40],[12,33]],"mirror":true,"visible":true},{"name":"Nose armor","fill":"#67889a","points":[[0,-53],[7,-48],[17,-6],[19,1],[17,18],[9,33],[0,33]],"mirror":true,"visible":true},{"name":"Wing trim","fill":"#941919","points":[[49,11],[53,16],[44,25],[32,17]],"mirror":true,"visible":true},{"name":"Cockpit recess","fill":"#142735","points":[[0,-33],[7,-23],[12,-15],[14,-3],[0,-10]],"mirror":true,"visible":true},{"name":"Canopy","fill":"#eebebe","points":[[0,-29],[10,-14],[12,-6],[0,-12]],"mirror":true,"visible":true},{"name":"Nozzle lips","fill":"#91aeb8","points":[[4,41],[12,42],[16,46],[4,46]],"mirror":true,"visible":true}],"sockets":{"enginePort":[-12,44],"engineStarboard":[12,44],"weaponPort":[-33,21],"weaponStarboard":[33,21],"sensor":[0,-41],"turret":[0,12]},"rad":59.20304046246274},"m-wing":{"format":"space-privateer-vector-editor","version":1,"title":"M-Wing","layers":[{"name":"Engine housings","fill":"#344b5c","mirror":true,"visible":true,"points":[[5,28],[13,22],[23,17],[21,44],[14,48],[5,43]]},{"name":"Hull silhouette","fill":"#243641","mirror":true,"visible":true,"points":[[0,-58],[7,-58],[23,-29],[29,-28],[49,-18],[58,13],[33,37],[29,18],[22,18],[22,26],[14,38],[0,38]]},{"name":"Shoulder plating","fill":"#486576","mirror":true,"visible":true,"points":[[22,-27],[30,-26],[48,-16],[57,12],[34,34],[30,16],[22,16]]},{"name":"Cargo armor","fill":"#7b99a3","mirror":true,"visible":true,"points":[[0,-57],[5,-57],[20,-29],[20,25],[10,30],[0,31]]},{"name":"Safety trim","fill":"#dca352","mirror":true,"visible":true,"points":[[24,-24],[29,-23],[47,-15],[49,-6],[24,-13]]},{"name":"Cockpit recess","fill":"#203341","mirror":true,"visible":true,"points":[[0,-36],[4,-36],[13,-23],[10,-8],[0,-8]]},{"name":"Canopy","fill":"#9ce1d9","mirror":true,"visible":true,"points":[[0,-34],[3,-34],[11,-22],[8,-10],[0,-10]]},{"name":"Nozzle lips","fill":"#91aeb8","mirror":true,"visible":true,"points":[[6,39],[21,38],[19,44],[9,44]]}],"sockets":{"enginePort":[-13,38],"engineStarboard":[13,38],"weaponPort":[-42,-6],"weaponStarboard":[42,-6],"sensor":[0,-46],"turret":[0,10]},"rad":59.43904440685432},"shark":{"format":"space-privateer-vector-editor","version":1,"title":"Shark","layers":[{"name":"Engine housings","fill":"#344b5c","points":[[18,8],[33,8],[31,21],[24,24],[17,21]],"mirror":true,"visible":true},{"name":"Hull silhouette","fill":"#1c3040","points":[[0,-56],[9,-51],[16,-40],[54,-5],[61,23],[38,13],[21,13],[16,30],[38,39],[45,58],[29,49],[14,48],[0,55]],"mirror":true,"visible":true},{"name":"Lower Wing Plates","fill":"#3b5870","points":[[18,33],[37,41],[43,55],[29,47],[20,46]],"mirror":true,"visible":true},{"name":"Outer wing plates","fill":"#3b5870","points":[[30,-24],[52,-3],[58,19],[39,11],[34,11]],"mirror":true,"visible":true},{"name":"Wing bevels","fill":"#233f53","points":[[34,2],[52,4],[56,16],[35,9]],"mirror":true,"visible":true},{"name":"Nose armor","fill":"#67889a","points":[[0,-53],[8,-48],[14,-38],[28,-25],[32,11],[17,11],[11,30],[10,44],[0,48]],"mirror":true,"visible":true},{"name":"Wing trim","fill":"#58c8d1","points":[[32,-19],[50,-3],[52,2],[34,-1]],"mirror":true,"visible":true},{"name":"Cockpit recess","fill":"#142735","points":[[0,-31],[12,-23],[15,-9],[5,-8],[0,-13]],"mirror":true,"visible":true},{"name":"Canopy","fill":"#96f0e8","points":[[0,-28],[10,-22],[13,-11],[6,-10],[0,-16]],"mirror":true,"visible":true},{"name":"Nozzle lips","fill":"#91aeb8","points":[[21,16],[31,15],[29,20],[20,21]],"mirror":true,"visible":true}],"sockets":{"enginePort":[-24,10],"engineStarboard":[24,10],"weaponPort":[-23,-26],"weaponStarboard":[23,-26],"sensor":[0,-43],"turret":[0,13]},"rad":73.40980860893181},"split":{"format":"space-privateer-vector-editor","version":1,"title":"split","layers":[{"name":"Engine housings","fill":"#2b414f","points":[[17,20],[33,20],[25,40],[7,40]],"mirror":true,"visible":true},{"name":"Frame","fill":"#203645","points":[[0,-51],[9,-51],[18,-27],[24,-9],[40,-40],[48,-40],[53,4],[49,31],[36,37],[29,30],[12,40],[0,40]],"mirror":true,"visible":true},{"name":"Outrigger armor","fill":"#496781","points":[[32,-13],[42,-32],[46,-29],[50,5],[46,26],[37,32],[29,24]],"mirror":true,"visible":true},{"name":"Leading-edge trim","fill":"#e5a95d","points":[[32,-13],[42,-32],[46,-29],[47,-20],[31,-2]],"mirror":true,"visible":true},{"name":"Spine armor","fill":"#72909d","points":[[0,-48],[7,-48],[13.7,-27.7],[19,-8],[26,16],[11,25],[10,36],[0,36]],"mirror":true,"visible":true},{"name":"Cockpit recess","fill":"#1b3040","points":[[0,-26],[10,-26],[14,-14],[7,-6],[0,-6]],"mirror":true,"visible":true},{"name":"Canopy","fill":"#ffd49b","points":[[0,-23],[8,-23],[11,-15],[6,-9],[0,-9]],"mirror":true,"visible":true},{"name":"Nozzle lips","fill":"#91aeb8","points":[[17,34],[27,34],[24,39],[14,39]],"mirror":true,"visible":true}],"sockets":{"enginePort":[-22,35],"engineStarboard":[22,35],"weaponPort":[-40,6],"weaponStarboard":[40,6],"sensor":[0,-40],"turret":[0,11]},"rad":62.48199740725323},"w-wing":{"format":"space-privateer-vector-editor","version":1,"title":"W-Wing","layers":[{"name":"Engine housings","fill":"#2b414f","mirror":true,"visible":true,"points":[[15,28],[36,21],[33,40],[28,45],[20,39]]},{"name":"Frame","fill":"#203645","mirror":true,"visible":true,"points":[[0,-43],[7,-43],[22,10],[35,15],[40,-40],[45,-40],[56,0],[58,26],[36,37],[19,29],[12,39],[0,39]]},{"name":"Outrigger armor","fill":"#496781","mirror":true,"visible":true,"points":[[38,-3],[41,-39],[44,-39],[54,0],[57,24],[36,34],[36,20]]},{"name":"Leading-edge trim","fill":"#e5a95d","mirror":true,"visible":true,"points":[[37,18],[42,-37],[43,-37],[54,3]]},{"name":"Spine armor","fill":"#72909d","mirror":true,"visible":true,"points":[[0,-41],[6,-41],[21,12],[16,30],[7,36],[0,36]]},{"name":"Cockpit recess","fill":"#1b3040","mirror":true,"visible":true,"points":[[0,-26],[7,-26],[14,-3],[0,1]]},{"name":"Canopy","fill":"#ffd49b","mirror":true,"visible":true,"points":[[0,-23],[6,-23],[11,-5],[0,-2]]},{"name":"Nozzle lips","fill":"#91aeb8","mirror":true,"visible":true,"points":[[22,37],[32,37],[30,41],[25,41]]}],"sockets":{"enginePort":[-26,35],"engineStarboard":[26,35],"weaponPort":[-46,10],"weaponStarboard":[46,10],"sensor":[0,-35],"turret":[0,17]},"rad":63.56099432828282},"wedge":{"format":"space-privateer-vector-editor","version":1,"title":"wedge","layers":[{"name":"Engine housings","fill":"#344b5c","points":[[8,24],[23,25],[23,41],[16,45],[8,42]],"mirror":true,"visible":true},{"name":"Hull silhouette","fill":"#1c3040","points":[[0,-56],[9,-49],[18,-37],[26,-11],[49,7],[54,23],[44,34],[21,34],[10,39],[0,40]],"mirror":true,"visible":true},{"name":"Outer wing plates","fill":"#3b5870","points":[[17,-30],[24,-9],[47,8],[52,22],[44,31],[27,31],[18,14]],"mirror":true,"visible":true},{"name":"Wing bevels","fill":"#233f53","points":[[20,15],[34,15],[51,22],[43,29],[28,29]],"mirror":true,"visible":true},{"name":"Nose armor","fill":"#67889a","points":[[0,-52],[8,-46],[15,-35],[16,-8],[17,23],[9,24],[0,35]],"mirror":true,"visible":true},{"name":"Wing trim","fill":"#58c8d1","points":[[39,4],[46,9],[51,21],[43,18],[35,14]],"mirror":true,"visible":true},{"name":"Cockpit recess","fill":"#142735","points":[[0,-26],[7,-26],[12,-15],[9,-8],[0,-8]],"mirror":true,"visible":true},{"name":"Canopy","fill":"#96f0e8","points":[[0,-24],[6,-24],[10,-15],[8,-10],[0,-10]],"mirror":true,"visible":true},{"name":"Nozzle lips","fill":"#91aeb8","points":[[9,41],[22,35],[22,40],[16,44]],"mirror":true,"visible":true}],"sockets":{"enginePort":[-16,35],"engineStarboard":[16,35],"weaponPort":[-32,7],"weaponStarboard":[32,7],"sensor":[0,-37],"turret":[0,11]},"rad":58.69412236331676},"x-wing":{"format":"space-privateer-vector-editor","version":1,"title":"X-Wing","layers":[{"name":"Frame","fill":"#203645","points":[[0,-54],[9,-53],[13,-26],[18,8],[34,8],[40,-40],[48,-40],[48,46],[40,46],[34,20],[19,20],[23,39],[0,41]],"mirror":true,"visible":true},{"name":"Engine housings","fill":"#2b414f","points":[[1,33],[18,30],[18,44],[5,45]],"mirror":true,"visible":true},{"name":"Outrigger armor","fill":"#496781","points":[[35,9],[41,-39],[47,-39],[47,45],[41,45],[34,14]],"mirror":true,"visible":true},{"name":"Wing Bevel","fill":"#203645","points":[[36,18],[46,18],[46,43],[42,43]],"mirror":true,"visible":true},{"name":"Leading-edge trim","fill":"#5bc2a0","points":[[37,1],[42,-37],[46,-37],[46,2]],"mirror":true,"visible":true},{"name":"Spine armor","fill":"#72909d","points":[[0,-52],[7,-51],[16,9],[16,19],[19,32],[0,36]],"mirror":true,"visible":true},{"name":"Cockpit recess","fill":"#1b3040","points":[[0,-15],[8,-15],[12,5],[0,6]],"mirror":true,"visible":true},{"name":"Canopy","fill":"#99ffdd","points":[[0,-13],[6,-13],[10,3],[0,4]],"mirror":true,"visible":true},{"name":"Nozzle lips","fill":"#91aeb8","points":[[5,38],[17,36],[16,43],[7,44]],"mirror":true,"visible":true}],"sockets":{"enginePort":[-13,41],"engineStarboard":[13,41],"weaponPort":[-26,10],"weaponStarboard":[26,10],"sensor":[0,-40],"turret":[0,20]},"rad":66.48308055437865},"thorn":{"format":"space-privateer-vector-editor","version":1,"title":"Thorn","layers":[{"name":"Engine housings","fill":"#344b5c","points":[[12,31],[28,30],[28,44],[21,49],[12,45]],"mirror":true,"visible":true},{"name":"Hull silhouette","fill":"#1c3040","points":[[0,-56],[6,-56],[18,-14],[55,32],[41,46],[18,37],[0,45]],"mirror":true,"visible":true},{"name":"Outer wing plates","fill":"#3b5870","points":[[17,-10],[52,32],[41,45],[19,36],[12,8]],"mirror":true,"visible":true},{"name":"Wing bevels","fill":"#233f53","points":[[35,29],[42,22],[50,33],[40,43],[28,36]],"mirror":true,"visible":true},{"name":"Nose armor","fill":"#67889a","points":[[0,-54],[5,-54],[14,-15],[9,8],[13,25],[0,41]],"mirror":true,"visible":true},{"name":"Wing trim","fill":"#58c8d1","points":[[18,-6],[40,21],[35,26],[20,26],[14,9]],"mirror":true,"visible":true},{"name":"Cockpit recess","fill":"#142735","points":[[0,-35],[6,-35],[9,-21],[5,-16],[0,-11]],"mirror":true,"visible":true},{"name":"Canopy","fill":"#96f0e8","points":[[0,-33],[5,-33],[7,-22],[0,-14]],"mirror":true,"visible":true},{"name":"Nozzle lips","fill":"#91aeb8","points":[[14,40],[27,42],[24,46],[16,46]],"mirror":true,"visible":true}],"sockets":{"enginePort":[-20,36],"engineStarboard":[20,36],"weaponPort":[-22,4],"weaponStarboard":[22,4],"sensor":[0,-45],"turret":[0,20]},"rad":63.631753079732135}},"palettes":{"hauler":{"Engine housings":"#344b5c","Hull silhouette":"#30382f","Shoulder plating":"#5e6a52","Cargo armor":"#9a9e78","Safety trim":"#ffbd60","Cockpit recess":"#203341","Canopy":"#ffe6ab","Nozzle lips":"#91aeb8"},"shark":{"Engine housings":"#344b5c","Hull silhouette":"#35252f","Lower Wing Plates":"#653947","Outer wing plates":"#653947","Wing bevels":"#482e3e","Nose armor":"#967785","Wing trim":"#ff654f","Cockpit recess":"#142735","Canopy":"#ffd1a4","Nozzle lips":"#91aeb8"},"arrow":{"Engine housings":"#344b5c","Hull silhouette":"#2e2835","Outer wing plates":"#594350","Wing bevels":"#443345","Upper Wing Plate":"#594350","Nose armor":"#907787","Wing trim":"#ff9d59","Cockpit recess":"#142735","Canopy":"#f9ddb4","Nozzle lips":"#91aeb8"}},"origins":{"beam":{"muzzle":[0.0,-15.0]},"ionDrive":{"exhaust":[0.0,13.0]},"turret":{"muzzle":[0.0,-21.0]},"standard":{"exhaust":[0.0,16.0]},"missile":{"muzzle":[0.0,-15.0]},"vectorDrive":{"exhaust":[0,14]}},"components":{"beam":[{"tag":"path","attrs":{"fill":"#112430","d":"M-4-15H4L5-5 8-1V9L5 13H-5L-8 9V-1L-5-5Z"},"children":[]},{"tag":"path","attrs":{"fill":"#bacccf","d":"M-2.5-13H2.5V7H-2.5Z"},"children":[]},{"tag":"path","attrs":{"fill":"#8bf6ed","d":"M-2.5-15H2.5V-10H-2.5Z"},"children":[]},{"tag":"path","attrs":{"fill":"#718c9b","d":"M-6 1H6V8H-6Z"},"children":[]}],"missile":[{"tag":"path","attrs":{"fill":"#172733","d":"M-10-9-6-15H6L10-9V9L6 13H-6L-10 9Z"},"children":[]},{"tag":"path","attrs":{"fill":"#859aa6","d":"M-8-8-5-12H5L8-8V9H-8Z"},"children":[]},{"tag":"path","attrs":{"fill":"#d19852","d":"M-7-8H7V0H-7Z"},"children":[]},{"tag":"path","attrs":{"fill":"#292a29","d":"M-6-7H-1V-1H-6ZM1-7H6V-1H1Z"},"children":[]},{"tag":"path","attrs":{"fill":"#526573","d":"M-5 4H5V7H-5Z"},"children":[]}],"turret":[{"tag":"circle","attrs":{"r":"12","fill":"#132532"},"children":[]},{"tag":"circle","attrs":{"r":"9","fill":"#a3adb1"},"children":[]},{"tag":"circle","attrs":{"r":"6","fill":"#526874"},"children":[]},{"tag":"g","attrs":{"transform":"rotate(37)"},"children":[{"tag":"path","attrs":{"fill":"#e2e7de","d":"M-2.8-20H2.8V-1H-2.8Z"},"children":[]},{"tag":"path","attrs":{"fill":"#8bf6ed","d":"M-2.8-21H2.8V-16H-2.8Z"},"children":[]}]},{"tag":"circle","attrs":{"r":"4","fill":"#213744"},"children":[]}],"basic":[{"tag":"path","attrs":{"fill":"#263a4a","d":"M-6-5H6L8 3 4 7H-4L-8 3Z"},"children":[]},{"tag":"path","attrs":{"fill":"#8ce6f4","d":"M-4-3H4V0H-4Z"},"children":[]}],"compactSensor":[{"tag":"path","attrs":{"fill":"#263a4a","d":"M0-6 6 0 0 6-6 0Z"},"children":[]},{"tag":"path","attrs":{"fill":"#8ce6f4","d":"M0-4 3 0 0 2-3 0Z"},"children":[]}],"survey":[{"tag":"path","attrs":{"fill":"#273842","d":"M-10-5-4-2H4L10-5 9 3 4 7H-4L-9 3Z"},"children":[]},{"tag":"path","attrs":{"stroke":"#8ce6f4","stroke-width":"2","fill":"none","d":"M-8-2-4 2H4L8-2"},"children":[]},{"tag":"path","attrs":{"fill":"#c6d3ce","d":"M-2-4H2V3H-2Z"},"children":[]}],"standard":[{"tag":"path","attrs":{"fill":"#273946","stroke":"#0f1922","stroke-width":"2","d":"M-7-8H7L9 0 6 16H-6L-9 0Z"},"children":[]},{"tag":"path","attrs":{"fill":"#94a7ad","d":"M-6-4H5V9H-6Z"},"children":[]},{"tag":"path","attrs":{"fill":"#8ce6f4","d":"M-4 12H4V15H-4Z"},"children":[]}],"vectorDrive":[{"tag":"path","attrs":{"fill":"#20333f","stroke":"#0f1922","stroke-width":"2","d":"M-6-10H6L10-3 10 6 6 14H-6L-10 6V-3Z"},"children":[]},{"tag":"path","attrs":{"fill":"#80939d","d":"M-8-2-5-7H5L8-2 5 9H-5Z"},"children":[]},{"tag":"path","attrs":{"fill":"#8ce6f4","d":"M-6 9H-2V13H-6ZM2 9H6V13H2Z"},"children":[]}],"ionDrive":[{"tag":"path","attrs":{"fill":"#273946","stroke":"#0f1922","stroke-width":"2","d":"M-9-5H9L10 5 8 13H-8L-10 5Z"},"children":[]},{"tag":"path","attrs":{"fill":"#a2b0a7","d":"M-7-4H7V7H-7Z"},"children":[]},{"tag":"path","attrs":{"fill":"#e4be78","d":"M-7-2H-4V6H-7ZM4-2H7V6H4Z"},"children":[]},{"tag":"path","attrs":{"fill":"#8ce6f4","d":"M-5 10H5V13H-5Z"},"children":[]}],"gateSensor":[{"tag":"path","attrs":{"fill":"#182b39","d":"M0-8 8-3 9 3 5 7H-5L-9 3-8-3Z"},"children":[]},{"tag":"path","attrs":{"fill":"#a5c6f2","d":"M-6-2-1-5V3H-6ZM6-2 1-5V3H6Z"},"children":[]}]}};
+const artCache52=new Map(), artActors52=new WeakMap(), artShots52=new WeakMap();
+function art52Parts(fit){const list=[];const add=(id,socket,kind)=>list.push({id,socket,kind});const drive=({standard:'standard',balanced:'vectorDrive',surveyDrive:'standard',fast:'vectorDrive',vectorDrive:'vectorDrive',ionDrive:'ionDrive'})[fit.drive];if(drive)for(const m of ['enginePort','engineStarboard'])add(drive,m,'drive');const sensor=({basic:'basic',compactSensor:'compactSensor',survey:'survey',deepSensor:'survey',gateSensor:'gateSensor'})[fit.sensor];if(sensor)add(sensor,'sensor','sensor');const primary=fit.weapon==='trackingLaser'?'turret':MODULES[fit.weapon]?.ammo!=null?'missile':fit.weapon?'beam':null;const aux=fit.aux==='rocketPod'?'missile':['ionDisruptor','pointDefense'].includes(fit.aux)?'turret':null;if(primary==='turret')add('turret','turret','primary');if(primary&&primary!=='turret'){add(primary,'weaponPort','primary');if(!aux||aux==='turret')add(primary,'weaponStarboard','primary');}if(aux==='missile'){if(!primary||primary==='turret')add(aux,'weaponPort','aux');add(aux,'weaponStarboard','aux');}else if(aux==='turret'){if(primary==='turret')add('beam','weaponStarboard','aux');else add('turret','turret','aux');}return list;}
+function art52Geometry(appearance,r){const h=ART52.hulls[appearance.hull]||ART52.hulls.wedge,scale=r/h.rad;return {h,scale};}
+function art52Path(d){if(!artCache52.has(d))artCache52.set(d,new Path2D(d));return artCache52.get(d);}
+function art52Poly(c,pts,fill){c.fillStyle=fill;c.beginPath();pts.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();c.fill();}
+function art52Node(c,node,angle){const a=node.attrs;c.save();if(node.tag==='g'){c.rotate(angle);for(const ch of node.children)art52Node(c,ch,angle);}else{let p;if(node.tag==='path')p=art52Path(a.d);else if(node.tag==='circle'){const k='circle:'+JSON.stringify(a);p=artCache52.get(k);if(!p){p=new Path2D();p.arc(Number(a.cx||0),Number(a.cy||0),Number(a.r),0,Math.PI*2);artCache52.set(k,p);}}if(p){if(a.fill!=='none'){c.fillStyle=a.fill||'#fff';c.fill(p);}if(a.stroke){c.strokeStyle=a.stroke;c.lineWidth=Number(a['stroke-width']||1);c.stroke(p);}}}c.restore();}
+function art52Local(part,m,angle=0,key='muzzle'){const xy=m.h.sockets[part.socket],o=ART52.origins[part.id]?.[key]||[0,0];return [xy[0]+o[0]*Math.cos(angle)-o[1]*Math.sin(angle),xy[1]+o[0]*Math.sin(angle)+o[1]*Math.cos(angle)];}
+function art52Render(c,u,m,{angle=0,thrust=0,time=0,impact=null,flash=null,shield=true}={}){const {h,scale,appearance,parts}=m;const palette=ART52.palettes[appearance.palette]||{};c.save();c.translate(u.x,u.y);c.rotate(u.a+Math.PI/2);c.scale(scale,scale);
+ for(const l of h.layers){if(!l.visible)continue;let fill=palette[l.name]||l.fill;if(l.name.toLowerCase()==='canopy'&&appearance.canopy)fill=appearance.canopy;if(/trim/i.test(l.name)&&appearance.trim)fill=appearance.trim;const key=h.title+'|'+l.name+'|'+h.layers.indexOf(l);let path=artCache52.get(key);if(!path){path=new Path2D();const pp=l.mirror?(l.points[0][0]===0&&l.points.at(-1)[0]===0?[[...l.points,...l.points.map(([x,y])=>[-x,y]).reverse().slice(1,-1)]]:[l.points,l.points.map(([x,y])=>[-x,y]).reverse()]):[l.points];for(const pts of pp){pts.forEach(([x,y],i)=>i?path.lineTo(x,y):path.moveTo(x,y));path.closePath();}artCache52.set(key,path);}c.fillStyle=fill;c.fill(path);}
+ // Exhaust is ABOVE all hull plates, BELOW engine/component hardware (Shark fix).
+ for(const p of parts.filter(p=>p.kind==='drive')){const [x,y]=art52Local(p,m,0,'exhaust');c.save();c.translate(x,y);if(thrust>0){const len=Math.floor(time*1000/110)%2?24:17;art52Poly(c,[[-5,0],[5,0],[3,9],[0,len],[-3,9]],'#4c9bec');art52Poly(c,[[-2.5,0],[2.5,0],[0,len*.65]],'#ccfff8');}else{c.strokeStyle='#74c0dca6';c.lineWidth=2;c.beginPath();c.moveTo(-2,0);c.lineTo(2,0);c.stroke();}c.restore();}
+ for(const p of parts){c.save();c.translate(...h.sockets[p.socket]);for(const n of ART52.components[p.id])art52Node(c,n,p.id==='turret'?angle:0);c.restore();}
+ if(flash?.part&&time-flash.t<.12){const xy=art52Local(flash.part,m,flash.part.id==='turret'?angle:0);c.fillStyle=flash.part.id==='missile'?'#ffc878':'#ccfffa';c.beginPath();c.arc(...xy,4,0,Math.PI*2);c.fill();}
+ c.restore();
+ if(!shield)return;
+}
+let g,p,sites,mode='start',held={},stick={x:0,y:0},note='',until=0,shots=[],vw,vh,zoom,storage=true,portTab=0
+const MODULES={laser:{name:'Pulse Laser',kind:'weapon',cost:45,p:2,m:2,range:3,damage:4,desc:'Reliable close-range beam. Ignores missile defenses.'},missile:{name:'Missile Rack',kind:'weapon',cost:70,p:1,m:3,range:6,damage:7,ammo:3,desc:'Long-range heavy strike. 3 missiles per contract; vulnerable to point defense.'},shield:{name:'Shield Generator',kind:'system',cost:55,p:3,m:2,desc:'+5 shield capacity; recharges 1 each enemy turn.'},armor:{name:'Armor Plating',kind:'system',cost:35,p:0,m:3,desc:'+7 maximum hull durability.'},engine:{name:'Boost Drive',kind:'system',cost:55,p:3,m:2,desc:'+2 movement each turn, ideal for interception and salvage.'},pd:{name:'Point Defense',kind:'system',cost:45,p:2,m:2,desc:'Reduces incoming missile damage by 5.'}};
+const PARTS={fast:{s:4,m:3,p:5,thrust:7},standard:{s:2,m:2,p:2,thrust:5},balanced:{s:3,m:2,p:3,thrust:6},basic:{s:1,m:1,p:1,sensor:7},survey:{s:2,m:2,p:2,sensor:10},laser:{s:1,m:2,p:2},heavy:{s:3,m:4,p:4},medium:{s:2,m:2,p:3},long:{s:2,m:3,p:2},lightShield:{s:1,m:1,p:1,shield:3},mediumShield:{s:1,m:2,p:2,shield:5},heavyShield:{s:1,m:3,p:3,shield:7}};
+Object.assign(MODULES,{heavy:{name:'Heavy cannon',kind:'weapon',range:3,damage:8},medium:{name:'Beam cannon',kind:'weapon',range:4,damage:5},long:{name:'Missile rack',kind:'weapon',range:5,damage:6,ammo:3}});
+
+const EQUIPMENT48={
+ ablativeArmor:{slot:'utility',rank:1,rarity:'Uncommon',cost:450,name:'Ablative armor plating',stats:{s:2,m:2,p:0},desc:'Momentum: prevents 25% of weapon hull damage, accumulated in whole HP.'},
+ hullRepairDrone:{slot:'utility',rank:2,rarity:'Rare',cost:750,name:'Hull repair drone',stats:{s:2,m:1,p:1},desc:'Momentum: after 8s without damage, repairs 1 hull every 2s; 6 per mission.'},
+ signalSuppressor:{slot:'utility',rank:2,rarity:'Uncommon',cost:650,name:'Signal suppressor',stats:{s:1,m:1,p:1},desc:'Momentum: reduces hostile detection range by 30%; firing exposes signature for 6s.'},
+ tractorBeam:{slot:'utility',rank:1,rarity:'Uncommon',cost:380,name:'Tractor beam',stats:{s:1,m:1,p:1},desc:'Momentum: recover within 200u below 70u/s; no salvage rig premium.'},
+ retrothrusters:{slot:'utility',rank:1,rarity:'Uncommon',cost:550,name:'Retrothruster array',stats:{s:1,m:1,p:1},desc:'Momentum: +35% braking thrust; normal thrust and speed cap unchanged.'},
+ shieldCapacitor:{slot:'utility',rank:3,rarity:'Rare',cost:900,name:'Shield reserve capacitor',stats:{s:1,m:1,p:1},desc:'Momentum: once per mission, restores up to 4 depleted shield points outside ion fields.'},
+ compactSensor:{slot:'sensor',rank:1,rarity:'Uncommon',cost:320,name:'Compact sensor',stats:{s:1,m:1,p:0,sensor:5},desc:'400u detection; frees reactor power.'},
+ militaryBeam:{slot:'weapon',rank:2,rarity:'Rare',cost:1250,name:'Military beam cannon',stats:{s:2,m:3,p:4},weapon:{range:4,damage:6},desc:'520u fixed beam, 6 damage, 0.68s cycle. Higher power and mass.'},
+ longPulse:{slot:'weapon',rank:2,rarity:'Uncommon',cost:850,name:'Long-range pulse laser',stats:{s:2,m:2,p:3},weapon:{range:5,damage:4},desc:'650u fixed beam, 4 damage, 1.1s cycle.'},
+ vectorDrive:{slot:'drive',rank:2,rarity:'Rare',cost:1050,name:'Vector drive',stats:{s:3,m:2,p:3,thrust:6},desc:'Thrust 6; 25% improved turn response in momentum flight.'},
+ ionDrive:{slot:'drive',rank:1,rarity:'Uncommon',cost:550,name:'Ion-hardened drive',stats:{s:2,m:2,p:2,thrust:4},desc:'Lower normal acceleration; ion fields reduce thrust by only 10%.'},
+ reinforcedShield:{slot:'shield',rank:3,rarity:'Rare',cost:1200,name:'Reinforced shield',stats:{s:2,m:4,p:3,shield:10},desc:'10 shield; extra mass and one more slot than heavy shields.'},
+ rapidShield:{slot:'shield',rank:2,rarity:'Uncommon',cost:740,name:'Rapid-recharge shield',stats:{s:2,m:2,p:3,shield:6},desc:'6 shield; momentum recharge begins after 2s and recovers 1 per second.'},
+ efficientBeam:{slot:'weapon',rank:3,rarity:'Rare',cost:1550,name:'Efficient beam cannon',stats:{s:2,m:2,p:2},weapon:{range:4,damage:5},desc:'Standard beam performance, reduced power. Rare military surplus.'},
+ ecm:{slot:'aux',rank:2,rarity:'Rare',cost:900,name:'Electronic countermeasures',stats:{s:1,m:1,p:1},desc:'Active pulse interrupts hostile tracking locks for 4s; 12s cooldown. Momentum only.'}
+};
+for(const [id,v] of Object.entries(EQUIPMENT48)){PARTS[id]=v.stats;if(v.weapon)MODULES[id]={name:v.name,kind:'weapon',cost:v.cost,...v.weapon,desc:v.desc};}
+const FITS={interceptor:{name:'Interceptor',drive:'fast',sensor:'basic',weapon:'laser',shield:'lightShield'},gunship:{name:'Gunship',drive:'standard',sensor:'basic',weapon:'heavy',shield:'heavyShield'},multirole:{name:'Multirole',drive:'balanced',sensor:'survey',weapon:'medium',shield:'mediumShield'},missileboat:{name:'Missile boat',drive:'standard',sensor:'survey',weapon:'long',shield:'mediumShield'}};
+function fitStats(id){const f=FITS[id],parts=[f.drive,f.sensor,f.weapon,f.shield,f.utility].filter(Boolean).map(k=>PARTS[k]),power=parts.reduce((a,b)=>a+b.p,0),mass=7+parts.reduce((a,b)=>a+b.m,0),used=2+parts.reduce((a,b)=>a+b.s,0);return {name:f.name,power,output:10,cap:10,mass,capMass:18,used,capacity:12+((id==='career'&&typeof career!=='undefined'&&career?.retrofits?.hold)?2:0),cargo:12+((id==='career'&&typeof career!=='undefined'&&career?.retrofits?.hold)?2:0)-used,move:Math.max(1,(PARTS[f.drive]?.thrust||0)-Math.floor(mass/6)),maxHull:22,maxShield:f.shield?(PARTS[f.shield]?.shield||0):0,sensorRange:PARTS[f.sensor]?.sensor||((id==='career'&&!f.sensor)?2:0),signature:Math.max(2,Math.floor(mass/5)),weapon:f.weapon,pd:0,legal:!!(PARTS[f.drive]?.thrust&&(id==='career'||PARTS[f.sensor]?.sensor)&&PARTS[f.weapon])&&power<=10&&mass<=18&&used<=12};}
+Object.assign(PARTS,{surveyDrive:{s:2,m:2,p:3,thrust:6},deepSensor:{s:1,m:2,p:3,sensor:11},lightBeam:{s:1,m:1,p:1},salvageRig:{s:1,m:1,p:0}});
+MODULES.lightBeam={name:'Utility laser',kind:'weapon',range:2,damage:2};
+const CAREER_SHOP=[
+ {id:'standard',slot:'drive',cost:35,desc:'Lower consumption; slower thrust'},
+ {id:'fast',slot:'drive',cost:145,desc:'High speed at a major power cost'},
+ {id:'surveyDrive',slot:'drive',cost:100,desc:'Efficient utility propulsion'},
+ {id:'survey',slot:'sensor',cost:115,desc:'Extended detection range'},
+ {id:'deepSensor',slot:'sensor',cost:170,desc:'Maximum survey range'},
+ {id:'lightBeam',slot:'weapon',cost:38,desc:'Low-power utility weapon'},
+ {id:'medium',slot:'weapon',cost:145,desc:'Balanced beam, range 4'},
+ {id:'heavy',slot:'weapon',cost:195,desc:'Heavy cannon, damage 8'},
+ {id:'long',slot:'weapon',cost:175,desc:'Long-range missile rack, limited ammunition'},
+ {id:'lightShield',slot:'shield',cost:65,desc:'Low-power light shielding'},
+ {id:'mediumShield',slot:'shield',cost:100,desc:'Balanced 5-point shields: 2 power, 1 internal space'},
+ {id:'heavyShield',slot:'shield',cost:140,desc:'High capacity shielding'},
+ {id:'salvageRig',slot:'utility',cost:135,desc:'Accelerates heavy recovery and earns a 25% salvage-sale premium, but consumes capacity'}
+];
+for(const [id,v] of Object.entries(EQUIPMENT48))if(v.slot!=='aux')CAREER_SHOP.push({id,slot:v.slot,cost:v.cost,desc:v.rarity+' · '+v.desc});
+PARTS.gateSensor={s:2,m:2,p:1,sensor:11};CAREER_SHOP.push({id:'gateSensor',slot:'sensor',cost:1350,desc:'Gate-calibrated 880u sensor; efficient long-range reconnaissance. Campaign blueprint.'});
+const BLUEPRINT_MILESTONES={deepSensor:1,salvageRig:2,heavy:3,long:3,gateSensor:4};
+const CAREER_NAMES={balanced:'Balanced drive',basic:'Basic sensor',laser:'Pulse laser',mediumShield:'Medium shields',standard:'Standard drive',fast:'Interceptor drive',surveyDrive:'Utility drive',survey:'Survey sensors',deepSensor:'Deep-space sensors',lightBeam:'Utility laser',medium:'Beam cannon',heavy:'Heavy cannon',long:'Missile rack',lightShield:'Light shields',heavyShield:'Heavy shields',salvageRig:'Salvage rig'};
+for(const [id,v] of Object.entries(EQUIPMENT48))CAREER_NAMES[id]=v.name;CAREER_NAMES.gateSensor='Gate-calibrated sensor';
+PARTS.trackingLaser={s:1,m:2,p:2};MODULES.trackingLaser={name:'Tracking laser',kind:'weapon',range:2,damage:3};CAREER_NAMES.trackingLaser='Tracking laser';CAREER_SHOP.push({id:'trackingLaser',slot:'weapon',cost:75,desc:'360-degree tracking in momentum flight; shorter range and lower damage than a fixed pulse laser.'});
+function careerValidFit(fit){const old=FITS.career;FITS.career={name:career?.shipName||'Wayfarer',...fit};let s;try{s=fitStats('career')}finally{FITS.career=old}return s}
+const AUXILIARY_SYSTEMS={
+ ecm:{name:'Electronic countermeasures',p:1,m:1,s:1,range:0,shieldDamage:0,slow:0,cooldown:12,desc:EQUIPMENT48.ecm.desc},
+ rocketPod:{name:'Rocket Pod',p:1,m:1,s:1,range:3,damage:5,ammo:2,cooldown:3,desc:'Burst rocket, 5 impact damage; two rounds per mission, reload every 3 turns.'},
+ pointDefense:{name:'Point Defense Turret',p:1,m:1,s:1,desc:'Passive: one incoming missile engagement per turn, 75% interception success; no beam protection.'},
+ ionDisruptor:{name:'Ion Disruptor',p:1,m:1,s:1,range:3,shieldDamage:2,slow:2,cooldown:3,desc:'Strips up to 2 shields and reduces target movement by 2 for its next phase. No hull damage.'}
+};
+for(const [id,s] of Object.entries(AUXILIARY_SYSTEMS)){
+ PARTS[id]={s:s.s,m:s.m,p:s.p};CAREER_NAMES[id]=s.name;
+ CAREER_SHOP.push({id,slot:'aux',cost:{rocketPod:110,pointDefense:120,ionDisruptor:135,ecm:900}[id],desc:s.desc});
+}
+const auxBaseStats=fitStats;
+fitStats=function(id){const f=FITS[id],base=auxBaseStats(id);if(!f?.aux)return {...base,aux:null};const a=AUXILIARY_SYSTEMS[f.aux];if(!a)return {...base,legal:false,aux:null};const power=base.power+a.p,mass=base.mass+a.m,used=base.used+a.s;
+ return {...base,aux:f.aux,power,mass,used,cargo:base.capacity-used,move:Math.max(1,(PARTS[f.drive]?.thrust||0)-Math.floor(mass/6)),signature:Math.max(2,Math.floor(mass/5)),legal:base.legal&&power<=base.cap&&mass<=base.capMass&&used<=base.capacity};};
+function fitError410(fit){if(!fit||typeof fit!=='object')return 'Invalid equipment configuration';for(const k of ['drive','sensor','weapon','shield','utility','aux']){const id=fit[k];if(!id){if(k==='drive'||k==='weapon')return 'Drive and primary weapon required';continue;}if(!(career.owned[id]>0))return 'Not owned: '+(CAREER_NAMES[id]||id);const slot=CAREER_SHOP.find(o=>o.id===id)?.slot||({balanced:'drive',basic:'sensor',laser:'weapon',mediumShield:'shield'}[id]);if(slot!==k)return 'Invalid '+k+' module';}try{if(!careerValidFit(fit).legal)return 'Exceeds reactor, mass or slot limits';}catch{return 'Invalid fitting';}return '';}
+const LOADOUT_NAMES410=['Gunship','Interceptor','Salvager','Recon Scout','Escort'];
+function presets410(){if(!Array.isArray(career.loadouts410)||career.loadouts410.length!==5||career.loadouts410.some(p=>!p||typeof p.name!=='string'))career.loadouts410=LOADOUT_NAMES410.map(name=>({name,fit:null}));return career.loadouts410;}
+function updateRocks(dt){
+ for(const r of rocks){
+  r.flash=Math.max(0,(r.flash||0)-dt);
+  if(r.fixed)continue;
+  r.x+=r.vx*dt;r.y+=r.vy*dt;r.phase+=r.spin*dt;
+  const edge=r.r+9;
+  if(r.x<edge){r.x=edge;r.vx=Math.abs(r.vx)}else if(r.x>WORLD.w-edge){r.x=WORLD.w-edge;r.vx=-Math.abs(r.vx)}
+  if(r.y<edge){r.y=edge;r.vy=Math.abs(r.vy)}else if(r.y>WORLD.h-edge){r.y=WORLD.h-edge;r.vy=-Math.abs(r.vy)}
+ }
+ rocks.sort((a,b)=>a.x-b.x);for(let i=0;i<rocks.length;i++)for(let j=i+1;j<rocks.length;j++){
+  const a=rocks[i],b=rocks[j];if(b.x-a.x>190)break;if(Math.abs(a.y-b.y)>a.r+b.r)continue;const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy),minimum=a.r+b.r;
+  if(d>=minimum||d<=.001)continue;
+  const nx=dx/d,ny=dy/d,overlap=minimum-d,invA=a.fixed?0:1/a.mass,invB=b.fixed?0:1/b.mass,invSum=invA+invB;
+  if(invSum<=0)continue;
+  a.x-=nx*overlap*invA/invSum;a.y-=ny*overlap*invA/invSum;
+  b.x+=nx*overlap*invB/invSum;b.y+=ny*overlap*invB/invSum;
+  const vn=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;
+  if(vn>=0)continue;
+  const impulse=-(1+.62)*vn/invSum;
+  a.vx-=impulse*nx*invA;a.vy-=impulse*ny*invA;
+  b.vx+=impulse*nx*invB;b.vy+=impulse*ny*invB;
+ }
+}
+function pirateCombatAim(e,p){
+ const dist=distance(e,p);let t=Math.min(1.05,dist/PIRATE_LASER.speed);if(e.skill===0)t*=.7;else if(e.skill>=2){const dx=p.x-e.x,dy=p.y-e.y,vx=p.vx-e.vx*.15,vy=p.vy-e.vy*.15,A=vx*vx+vy*vy-PIRATE_LASER.speed**2,B=2*(dx*vx+dy*vy),C=dx*dx+dy*dy,D=B*B-4*A*C;if(D>=0&&Math.abs(A)>1e-6){const roots=[(-B-Math.sqrt(D))/(2*A),(-B+Math.sqrt(D))/(2*A)].filter(x=>x>0);if(roots.length)t=Math.min(1.7,Math.min(...roots));}}
+ return Math.atan2(p.y+(p.vy-e.vy*.15)*t-e.y,p.x+(p.vx-e.vx*.15)*t-e.x);
+}
+let career,stats,rocks,filter='drive',hint='',gunLock=null
+const WORLD={w:W,h:H},PIRATE_LASER={speed:410},distance=dist,slots=['drive','sensor','weapon','shield','utility','aux'],sectors=['The Drift','Outer Belt','Crossfire','Cinder Lane','Broken Arc','Black Reach','Blind Passage','Ash Meridian','Last Light']
+for(let [id,slot,cost] of [['balanced','drive',95],['basic','sensor',45],['laser','weapon',65]])CAREER_SHOP.push({id,slot,cost})
+function refresh(){career=g;stats=careerValidFit(g.fit);p.shield=Math.min(p.shield,stats.maxShield);rocks=g.rocks;gunLock=null}
+// Sector inventory and salvage are rolled once, using independent streams.
+const gradeNames=['Commercial','Specialized','Military','Advanced','Experimental','Unique']
+const unlock=[1,2,4,6,8,Infinity]
+const grades=[
+'standard balanced basic laser lightBeam lightShield mediumShield surveyDrive',
+'fast survey compactSensor medium trackingLaser salvageRig tractorBeam retrothrusters',
+'heavy long heavyShield ionDrive rapidShield rocketPod pointDefense ablativeArmor',
+'deepSensor vectorDrive militaryBeam longPulse shieldCapacitor signalSuppressor ionDisruptor',
+'gateSensor reinforcedShield hullRepairDrone efficientBeam ecm',
+'driftLance'
+].map(s=>s.split(' '))
+PARTS.driftLance={s:2,p:2,m:2}
+MODULES.driftLance={name:'Drift lance',damage:5,range:5}
+CAREER_NAMES.driftLance='Drift lance'
+CAREER_SHOP.push({id:'driftLance',cost:1800,slot:'weapon'})
+const tier=id=>grades.findIndex(row=>row.includes(id))
+const marketable=id=>tier(id)>=0&&unlock[tier(id)]<=g.sector
+function roll5(key){
+ let h=g.seed>>>0
+ for(let c of key)h=Math.imul(h^c.charCodeAt(0),16777619)
+ h=Math.imul(h^(h>>>16),0x7feb352d);h=Math.imul(h^(h>>>15),0x846ca68b)
+ return ((h^(h>>>16))>>>0)/4294967296
+}
+function shelves(port){
+ let list=['laser','standard','basic','lightShield']
+ let focus=port===1?['drive','utility','sensor']:['weapon','shield','aux']
+ for(let rank=0;rank<5;rank++){
+ if(g.sector<unlock[rank])continue
+ let score=id=>roll5('shelf/'+port+'/'+id)+(focus.includes(CAREER_SHOP.find(q=>q.id===id).slot)?.49:0)
+ let options=grades[rank].filter(id=>!list.includes(id)).sort((a,b)=>score(b)-score(a))
+ list.push(...options.slice(0,rank===0?2:3))}
+ if(port===2&&g.sector===2&&!list.includes('trackingLaser'))list.push('trackingLaser')
+ return list
+}
+function findPart(key){
+ const chance=roll5(key+'/chance')
+ if(chance>=.15)return null
+ let top=unlock.filter(v=>v<=g.sector).length-1
+ let rank=chance<.001?5:chance<.003?4:chance<.009?Math.min(4,top+2):chance<.04?Math.min(4,top+1):Math.floor(roll5(key+'/grade')*(top+1))
+ let options=grades[rank]
+ return options[Math.floor(roll5(key+'/part')*options.length)]
+}
+function arm(e){
+ if(e.weapon)return
+ let key='pirate/'+g.serial++
+ let roll=roll5(key)
+ e.weapon=e.role==='Commodore'?'militaryBeam':roll<.08?'trackingLaser':e.role==='Lancer'&&g.sector>=4?'longPulse':roll<.18?'medium':'laser'
+ e.drive=roll5(key+'/drive')<.15?'fast':'standard'
+ e.salvaged=roll5(key+'/drop')<.085?(roll5(key+'/select')<.72?e.weapon:e.drive):null
+}
+function seedEconomy(){
+ g.serial??=0
+ g.shelves??=[null,shelves(1),shelves(2)]
+ g.enemies.forEach(arm)
+ sites.forEach((q,i)=>{if(q.type==='wreck'&&!q.scrap&&q.part===undefined)q.part=findPart('wreck/'+i)})
+ g.jobs.forEach((j,i)=>{if(j.part===undefined)j.part=findPart('job/'+i)})
+}
+function award(id){
+ if(!id)return ''
+ let name=CAREER_NAMES[id],text
+ if(g.owned[id]){let cash=Math.round(CAREER_SHOP.find(q=>q.id===id).cost*.25);g.cr+=cash;text=name+' duplicate · +'+cash+' cr'}
+ else {g.owned[id]=1;text=gradeNames[tier(id)]+' · '+name+' in hangar'}
+ g.lastFind=text
+ return ' · '+text
+}
+function available(id){return marketable(id)&&g.shelves[g.dock]?.includes(id)}
+function takeLoot(o){
+ o.used=true;let cash=g.fit.utility==='salvageRig'?81:65,fuel=o.scrap?2:7
+ g.cr+=cash;p.fuel=Math.min(100,p.fuel+fuel);g.fuelLoot=(g.fuelLoot||0)+1
+ let msg='Salvaged '+cash+' cr · up to '+fuel+' fuel'
+ if(g.fuelLoot%3===0){g.permits++;sites[3].known=true;g.way=3;msg+=' · +1 permit'}
+ say(msg+award(o.part),o.part?8:3)
+}
+const version5='0.5.0'
+let next5='',updateText='',checking5=false
+function updateUI(){
+ let el=$('update5')
+ if(el)el.innerHTML=button('Check for updates','check5(true)',checking5)+' '+(next5?button('Save & load '+next5,'apply5()',false,true):'<em>'+updateText+'</em>')
+}
+async function check5(manual=false){
+ if(checking5)return
+ if(!/^https?:$/.test(window.location?.protocol)){if(manual){updateText='Update checks require a hosted copy.';updateUI()}return}
+ checking5=true;updateText='Checking…';updateUI()
+ let ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),9000)
+ try{
+ let r=await fetch('./index.html?check='+Date.now(),{cache:'no-store',signal:ctrl.signal,mode:'same-origin'})
+ if(!r.ok)throw Error()
+ let match=(await r.text()).match(/<title>Gate Run[^<]*?v(\d+\.\d+\.\d+)<\/title>/i)
+ if(!match)throw Error()
+ let a=match[1].split('.').map(Number),b=version5.split('.').map(Number),k=a.findIndex((n,i)=>n!==b[i])
+ next5=k>=0&&a[k]>b[k]?match[1]:''
+ updateText=next5?'':'Current version · '+version5
+ if(next5&&mode==='fly')say('Update ready · open Log',6)
+ }catch{updateText=manual?'Check unavailable. Play continues offline.':''}
+ finally{clearTimeout(timeout);checking5=false;updateUI()}
+}
+function apply5(){
+ if(!next5)return
+ try{localStorage.setItem(saveKey,JSON.stringify(g))}catch{next5='';updateText='Save failed. Update paused.';updateUI();return}
+ window.location.replace('./index.html?release='+next5)
+}
+
+function prepare(){
+g.fit={drive:'balanced',sensor:'basic',shield:'mediumShield',weapon:'laser',utility:null,aux:null}
+g.owned={basic:1,balanced:1,mediumShield:1,laser:1}
+g.bolts=[];g.stock=[0,3,2];g.fuelDrops=0;g.sector=1;g.bank={};g.ammo=6;g.rockets=3;g.level=1
+let random=rnd(g.seed^5381)
+for(let o of g.rocks){let a=random()*TAU,v=13+random()*44;Object.assign(o,{vx:v*Math.cos(a),vy:v*Math.sin(a),phase:o.spin,spin:random()*.55-.275,mass:o.r*o.r})}
+for(let i=0;i<3;i++){let q=sites[3];addFoe({x:q.x+440*Math.cos(i*2),y:q.y+440*Math.sin(i*2)})}
+refresh()
+}
+function arrive(back=false){
+let old=g,n=old.sector+(back?-1:1)
+if(n>9){g.end='Blockade broken · nine sectors crossed';endScreen();return}
+if(n<1||g.job||p.fuel<7)return
+let bank=old.bank,root=old.root??old.seed,ship=old.player
+let cargo=['cr','fit','owned','loadouts410','pods','rescue','ammo','rockets','kills','auxAt','time','droneAt','ecm','capAt']
+let keep=Object.fromEntries(cargo.map(k=>[k,old[k]]))
+let snapshot={...old};for(let k of [...cargo,'bank','player','bolts'])delete snapshot[k]
+bank[old.sector]=snapshot
+let first=!bank[n];if(bank[n]){let data=bank[n];delete bank[n];bind({...data,player:ship,bolts:[]})}
+else generate((root+n*198491)>>>0,true)
+Object.assign(g,keep,{root,sector:n,bank,player:ship,way:back?1:g.cleared?3:1,nextScan:0})
+Object.assign(p,{x:sites[back?3:0].x,y:sites[back?3:0].y,vx:0,vy:0,fuel:p.fuel-6,grace:3})
+if(first&&n%3===0){let flagship=g.enemies.at(-1);flagship.hp=24+n;flagship.role='Commodore'}
+g.chosen=true;seedEconomy();refresh();discover();say('Sector '+n+' · '+sectors[n-1]);save()
+}
+function updateBlockade(){
+if(!g.enemies.length&&!g.cleared){g.cleared=true;sites[3].known=true;g.way=3;say('Blockade broken · exit coordinates decoded',6)}
+if(g.enemies.length)g.cleared=false
+}
+function hunt(){if(g.enemies.length){g.way=-3;g.contact=null;ping()}else g.way=3;chart()}
+function ping(){let o=g.enemies.slice().sort((a,b)=>dist(p,a)-dist(p,b))[0];if(o){g.contact={x:o.x,y:o.y,name:'Intercept'};g.signalAt=g.time+3}}
+function blocker(a,b){let dx=b.x-a.x,dy=b.y-a.y,d=dx*dx+dy*dy||1
+return rocks.some(r=>{if(Math.abs(r.x-a.x)>Math.abs(dx)+90||Math.abs(r.y-a.y)>Math.abs(dy)+90)return false
+let t=clamp(((r.x-a.x)*dx+(r.y-a.y)*dy)/d,0,1);return Math.hypot(r.x-a.x-dx*t,r.y-a.y-dy*t)<r.r})}
+function tactics(e,prey,dt){
+let role=e.role,t=g.time*.09+e.phase,desired=role==='Lancer'?455:role==='Hunter'?250:role==='Raider'?265:330
+let q=prey||{x:e.bx+Math.cos(t)*670,y:e.by+Math.sin(t)*500}
+if(prey){e.last={x:q.x,y:q.y};e.until=g.time+4}
+else if(e.until>g.time)q=e.last
+let a=angle(e,q),d=dist(e,q),v=prey?(role==='Hunter'?215:175):115,strafe=0
+if(prey){let dodge=g.time-e.hit<.8
+strafe=(dodge?176:d<desired+230?93:20)*(Math.sin(e.phase+g.time*.62)>0?1:-1)
+v=e.hp<=3&&d<550&&g.time-e.hit<2.3?-135:clamp((d-desired)*1.2,-135,v)}
+let x=v*Math.cos(a)-strafe*Math.sin(a),y=v*Math.sin(a)+strafe*Math.cos(a)
+for(let r of rocks){let dx=r.x-e.x,dy=r.y-e.y;if(Math.abs(dx)>400||Math.abs(dy)>400)continue
+let u=e.vx-r.vx,w=e.vy-r.vy,T=clamp((dx*u+dy*w)/(u*u+w*w+1),0,1.35)
+if(Math.hypot(dx-u*T,dy-w*T)<r.r+54){let b=Math.atan2(dy,dx)+(dx*w-dy*u>=0?1.82:-1.82);x+=190*Math.cos(b);y+=190*Math.sin(b)}}
+for(let b of g.enemies){let L=dist(b,e);if(L>0&&L<140){x+=(e.x-b.x)/L*120;y+=(e.y-b.y)/L*120}}
+let slow=e.slow>g.time?.25:1,acc=dt*(e.drive==="fast"?290:235)
+e.vx=clamp(e.vx+clamp(x*slow-e.vx,-acc,acc),-235,235);e.vy=clamp(e.vy+clamp(y*slow-e.vy,-acc,acc),-235,235)
+e.x=clamp(e.x+e.vx*dt,80,W-80);e.y=clamp(e.y+e.vy*dt,80,H-80)
+for(let r of rocks){if(Math.abs(e.x-r.x)>120)continue;let h=dist(e,r);if(h<r.r+22){let b=angle(r,e);e.x=r.x+Math.cos(b)*(r.r+23);e.y=r.y+Math.sin(b)*(r.r+23)}}
+let aim=prey?pirateCombatAim(e,{...prey,vx:prey.vx||0,vy:prey.vy||0}):Math.atan2(e.vy,e.vx)
+rotate(e,aim,dt*3.4)
+if(prey&&d<desired+205&&e.cd<=0&&(e.weapon==='trackingLaser'||Math.abs(wrap(aim-e.a))<.17)&&!blocker(e,q)&&!(g.ecm>g.time)){
+e.cd=role==='Commodore'?1.04:role==='Hunter'?1.55:2.15
+g.bolts.push({x:e.x,y:e.y,vx:410*Math.cos(aim)+.15*e.vx,vy:410*Math.sin(aim)+.15*e.vy,life:1.85,power:e.weapon==='militaryBeam'?4:e.weapon==='medium'||e.weapon==='longPulse'||role==='Lancer'?3:2,to:q===p?-1:sites.indexOf(q)})}}
+function missiles(dt){
+g.bolts=g.bolts.filter(b=>{b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt
+if(b.life<=0||rocks.some(o=>Math.abs(o.x-b.x)<90&&dist(o,b)<o.r))return false
+if(g.fit.aux==='pointDefense'&&dist(p,b)<175&&!(g.auxAt>g.time)){g.auxAt=g.time+1.5;shots.push({x:p.x,y:p.y,to:b,t:.12,col:mint});return false}
+if(dist(p,b)<29){if(!safe()||g.job?.started)damage(b.power);return false}
+if(b.to>=0&&g.job?.id===b.to&&dist(sites[b.to],b)<(b.to<5?104:38)){sites[b.to].hp-=b.power;return false}
+return true})
+}
+function systems(dt){
+updateRocks(dt)
+for(let r of rocks)for(let i=0;i<5;i++){let q=sites[i];if(Math.abs(r.x-q.x)>360)continue;let d=dist(r,q);if(d<r.r+245){let a=angle(q,r),x=Math.cos(a),y=Math.sin(a),f=Math.min(0,r.vx*x+r.vy*y)
+r.x=q.x+(r.r+246)*x;r.y=q.y+(r.r+246)*y;r.vx-=2*f*x;r.vy-=2*f*y}}
+if(g.fit.utility==='hullRepairDrone'&&g.time-(p.hit||0)>8&&p.hp<30&&!(g.droneAt>g.time)&&(g.repairs||0)<6){g.droneAt=g.time+2;g.repairs=(g.repairs||0)+1;p.hp++}
+if(g.fit.utility==='shieldCapacitor'&&p.shield===0&&stats.maxShield&&!g.capAt){p.shield=Math.min(4,stats.maxShield);g.capAt=true}
+if(g.way===-3&&g.time>=g.signalAt)ping()
+missiles(dt)
+}
+function gun(f=g.fit){let w=MODULES[f.weapon];return {range:f.weapon==='trackingLaser'?470:w.range*130,power:w.damage,delay:({lightBeam:.45,laser:.5,medium:.68,heavy:1.05,long:1.45,trackingLaser:.56,militaryBeam:.68,longPulse:1.1,efficientBeam:.68})[f.weapon]||.65}}
+function cycle(){let list=g.enemies.filter(e=>dist(p,e)<range());gunLock=list[(list.indexOf(gunLock)+1)%list.length]||null;say(gunLock?'Locked · '+gunLock.role:'No contacts',1.5)}
+function shoot(dt,j){
+let w=gun(),aux=g.fit.aux,A=held.aux&&!(g.auxAt>g.time)&&aux&&aux!=='pointDefense'
+if(A&&aux==='ecm'){g.ecm=g.time+4;g.auxAt=g.time+12;say('Jamming · 4 s');return}
+if(!A&&(!held.fire||p.cd>0))return
+let all=g.enemies.filter(e=>dist(p,e)<(A?590:w.range)&&!blocker(p,e)).sort((a,b)=>dist(p,a)-dist(p,b))
+let e=all.includes(gunLock)?gunLock:(!A&&g.fit.weapon!=='trackingLaser'?all.find(q=>Math.abs(wrap(angle(p,q)-p.a))<=.34):null)||all[0]
+if(!e)return
+if(!A&&g.fit.weapon!=='trackingLaser'&&Math.abs(wrap(angle(p,e)-p.a))>.34){say('Aim nose at target',.5);return}
+if(A&&aux==='rocketPod'&&!g.rockets||!A&&g.fit.weapon==='long'&&!g.ammo){say('Empty · reload in port',1);return}
+if(A){g.auxAt=g.time+4;if(aux==='rocketPod')g.rockets--;else e.slow=g.time+3}
+else{p.cd=w.delay;if(g.fit.weapon==='long')g.ammo--}
+e.hit=g.time;e.hp-=A?aux==='rocketPod'?6:2:w.power;shots.push({x:p.x,y:p.y,to:e,t:.14,col:A?gold:mint})
+if(e.hp<=0&&e.mark===23&&j?.t==='capture'){target().disabled=true;target().known=true;g.way=j.id;say('Drive offline · attach tow',5)}
+else if(e.hp<=0){if(e.mark){sites[e.mark].used=true;g.jobs.find(t=>t.id===e.mark).done=true;if(j?.t==='bounty'&&j.id===e.mark)finish(true)}
+g.kills++;g.cr+=30;sites.push({x:e.x,y:e.y,name:e.salvaged?'Module cache':'Raider scrap',part:e.salvaged,type:'wreck',known:true,scrap:true});if(!e.mark)say('Raider down · 30 cr',1.6)}
+}
+function setTab(k){filter=k;hint='';station()}
+function adjust(id){let next={...g.fit,[filter]:id||null};hint=fitError410(next);if(!hint){g.fit=next;refresh();hint='Fitted · '+(CAREER_NAMES[id]||'Empty')}station()}
+function purchase(id,sell){let entry=CAREER_SHOP.find(x=>x.id===id)
+if(sell){if(Object.values(g.fit).includes(id)||!g.owned[id])return;delete g.owned[id];g.cr+=Math.floor(entry.cost*.55)}
+else{if(!entry||!available(id)||g.owned[id]||g.cr<entry.cost)return;g.shelves[g.dock]=g.shelves[g.dock].filter(x=>x!==id);g.cr-=entry.cost;g.owned[id]=1}
+hint=(sell?'Sold ':'Stored in hangar · ')+CAREER_NAMES[id];station()}
+function preset(i,write){let a=presets410()[i]
+if(write){a.fit={...g.fit};hint='Saved '+a.name}
+else{hint=fitError410(a.fit);if(!hint){g.fit={...a.fit};refresh();hint='Loaded '+a.name}}
+station()}
+function spec(id){let q=PARTS[id],w=MODULES[id]
+return (q.thrust?'Thrust '+q.thrust:q.sensor?'Range '+q.sensor*140:q.shield?'Shield '+q.shield:w?.damage?(id==='trackingLaser'?'Turret':'Fixed')+' · '+w.damage+' dmg / '+(id==='trackingLaser'?470:w.range*130)+' u':({salvageRig:'25% more scrap credits',tractorBeam:'Recover wrecks within 360 u',hullRepairDrone:'Auto repair · 6 HP per sector',ablativeArmor:'Absorb every fourth hull hit point',signalSuppressor:'30% shorter enemy detection',retrothrusters:'35% more braking thrust',shieldCapacitor:'Restore 4 shields once per sector',ionDisruptor:'Slow and damage one pirate',ecm:'Jam pirate guns for 4 s',pointDefense:'Intercept a bolt every 1.5 s',rocketPod:'Three rockets per reload'})[id]||'')+
+(({rapidShield:' · recharge after 2 s',ionDrive:' · ion resistant',vectorDrive:' · fast turn',standard:' · saves fuel',long:' · 6 rounds'})[id]||'') }
+function outfitter(market){
+let shown=0;let h=(market?'<div class="box"><small>S'+g.sector+' / '+(g.dock===1?'Industrial supply':'Combat systems')+'</small><p>One of each item. Stock stays sold out. Equipped gear must be removed before sale.</p><em>Specialized S2 · Military S4 · Advanced S6 · Experimental S8</em></div>': '<canvas id="preview" width="136" height="130" style="float:right;width:86px;margin:4px 8px"></canvas>')+'<div class="box"><b>FRIGATE　/　Power '+stats.power+'/10　 Mass '+stats.mass+'/18　 Space '+stats.used+'/12</b><p>'+slots.map(k=>CAREER_NAMES[g.fit[k]]||'—').join(' · ')+'</p><div class="row">'+slots.map(k=>button(k+' '+CAREER_SHOP.filter(x=>x.slot===k&&(market?available(x.id)&&!g.owned[x.id]:g.owned[x.id])).length,"setTab('"+k+"')",filter===k)).join('')+'</div></div><em>'+hint+'</em><div class="grid">'
+for(let item of CAREER_SHOP.filter(q=>q.slot===filter)){
+let {id,cost}=item,a=PARTS[id],owned=g.owned[id],on=id===g.fit[filter],error=owned?fitError410({...g.fit,[filter]:id}):''
+if(!owned&&(!market||!available(id)))continue;shown++
+h+='<div class="box"><small>'+gradeNames[tier(id)]+' · '+(owned?'Owned':'1 available')+'</small><br><b>'+CAREER_NAMES[id]+'</b><p>'+spec(id)+'<br>Power '+a.p+' · Mass '+a.m+' · Space '+a.s+'</p>'+(market?button(owned?'Sell '+Math.floor(cost*.55):'Buy '+cost,"purchase('"+id+"',"+!!owned+")",on||!owned&&cost>g.cr):button(on?'Installed':error||'Install',"adjust('"+id+"')",on||!!error))+'</div>'}
+h+='</div>'
+if(!shown)h+='<p>No '+filter+' equipment '+(market?'at this port.':'in storage.')+'</p>'
+if(!market){if(!['drive','weapon'].includes(filter))h+=button('Remove '+filter,"adjust('')",!g.fit[filter]);h+='<div class="box"><small>SAVED LOADOUTS</small>'+presets410().map((a,i)=>'<div class="row">'+button('Save','preset('+i+',true)')+button('Load','preset('+i+',false)',!a.fit)+a.name+' · '+(a.fit?Object.values(a.fit).filter(Boolean).map(id=>CAREER_NAMES[id]).join(' / '):'Empty')+'</div>').join('')+'</div>'}
+return h}
+function reloadAmmo(){if(g.cr>=35){g.cr-=35;g.ammo=6;g.rockets=3;station()}}
+function rnd(seed){return ()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)}
+function bind(v){g=v;p=g.player;sites=g.sites;shots=[];note='';until=0}
+function save(){try{localStorage.setItem(saveKey,JSON.stringify(g))}catch{storage=false}}
+function say(t,n=4){note=t;until=g.time+n}
+function addFoe(o,raid=false){g.enemies.push({...o,bx:o.x,by:o.y,a:0,vx:0,vy:0,skill:2,role:raid?"Raider":["Hunter","Lancer","Corsair"][g.enemies.length%3],hp:raid?7:12,cd:1.6,raid,phase:g.enemies.length*2.4});if(g.shelves)arm(g.enemies.at(-1))}
+function generate(seed,travel=false){
+bind({seed,time:0,player:{x:1200,y:5100,vx:0,vy:0,a:0,hp:30,shield:8,fuel:100,cd:0,grace:0},cr:160,pods:1,rescue:1,permits:0,way:1,sites:[],rocks:[],fields:[],enemies:[],traffic:[],fog:{},jobs:[],dock:null,job:null,stock:[0,4,3],gear:[],fit:{},kills:0,spent:0,stage:0})
+let rand=rnd(seed),between=(a,b)=>a+rand()*(b-a)
+function put(name,type,x,y){sites.push({name,type,x,y,hp:30,known:!sites.length})}
+put('Origin','arrival',p.x,p.y);put('Kestrel','port',between(3150,3850),between(3650,6150));put('Farpoint','port',between(10200,12000),between(2450,7100));put('Rift gate','exit',between(14100,15300),between(1200,8850));put('Cinder mine','facility',between(6700,8000),between(8100,9200))
+function space(gap){let q;for(let i=0;i<200;i++){q={x:between(680,W-680),y:between(650,H-650)};if(sites.every(s=>dist(s,q)>gap))break}return q}
+for(let [name,type] of [['Resolute','escort'],['Drifter','tow'],['Lifepod','rescue'],['Relay 8','survey'],['Courier log','recovery'],['Wayward','escort'],['Barge 6','tow']]){
+let q=space(1250);put(name,type,q.x,q.y)}
+for(let i=0;i<10;i++){let q=space(850);put('Hulk '+(i+1),'wreck',q.x,q.y)}
+for(let i=0;i<10;i++){let q=space(1000);g.fields.push({...q,r:between(380,710),type:i%2?'debris':'ion'})}
+for(let i=0;i<26;i++){let q=space(760);for(let j=0;j<11;j++){let a=rand()*TAU,r=rand()*680,o={x:q.x+r*Math.cos(a),y:q.y+r*Math.sin(a),r:between(26,85),spin:rand()*9};if(sites.every(s=>dist(o,s)>340)&&g.rocks.every(s=>dist(o,s)>s.r+o.r+30))g.rocks.push(o)}}
+for(let i=0;i<15;i++){let q=space(1020);if(q.x>3550)addFoe(q)}
+addFoe({x:5600,y:sites[1].y})
+for(let t of ['bounty','capture']){let q=space(1220);put(t==='bounty'?'Red Wake':'Runner',t,q.x,q.y);addFoe(q);g.enemies.at(-1).mark=sites.length-1}
+for(let i=0;i<4;i++)g.traffic.push({...sites[1],to:[2,4,0,2][i],a:0,rate:64+i*15})
+for(let [t,id,home,reward] of [['escort',5,1,210],['tow',6,1,255],['defense',1,1,175],['rescue',7,1,195],['defense',4,1,300],['survey',8,2,200],['recovery',9,2,225],['defense',2,2,240],['escort',10,2,260],['tow',11,2,280],['delivery',2,1,155],['bounty',22,1,245],['capture',23,2,350],['supply',4,2,270],['patrol',8,1,220],['restore',3,2,330]])g.jobs.push({t,id,home,reward})
+for(let j of g.jobs){let q=sites[j.id];j.signal={x:q.x+between(-400,400),y:q.y+between(-400,400)}}
+prepare();discover();if(!travel){seedEconomy();save()}
+}
+const range=()=>stats.sensorRange*140,target=()=>g.job&&sites[g.job.id],safe=()=>[0,1,2].some(i=>dist(p,sites[i])<440)
+function discover(){let r=range()
+for(let i=Math.floor((p.x-r)/250);i<=(p.x+r)/250;i++)for(let j=Math.floor((p.y-r)/250);j<=(p.y+r)/250;j++)if(Math.hypot(p.x-i*250-125,p.y-j*250-125)<r)g.fog[i+','+j]=1
+for(let o of [...sites,...g.fields,...g.rocks])if(!o.known&&dist(p,o)<r+(o.r||0)){o.known=true;if(o.name)say('Located · '+o.name)}
+}
+function tracker(t){return ['capture','bounty'].includes(t)}
+function bearing(){if(g.way===-3)return g.contact;let j=g.job;if(g.way===-1)return g.pin;if(g.way===-2)return j&&j.signal;return sites[g.way]}
+function intel(){let i=[3,2,4,8,...sites.map((q,i)=>i).slice(12)].find(i=>!sites[i].known);return i}
+function finish(ok){let j=g.job,o=target();if(!j)return
+j.done=true;if(tracker(j.t)){o.used=true;for(let e of g.enemies)if(e.mark===j.id)e.mark=null}
+if(['escort','tow','rescue','recovery'].includes(j.t))o.used=true
+for(let e of g.enemies)e.raid=false;g.job=null
+if(ok){let i=intel();g.cr+=j.reward;g.permits++;if(i!=null)sites[i].known=true;else g.cr+=75
+g.way=g.permits>=2&&sites[3].known?3:j.home;say('Paid '+j.reward+' cr · +1 permit · '+(i!=null?sites[i].name+' charted':'75 cr bonus')+award(j.part),8)}
+else{if(j.t==='defense'){g.stock[j.home]=Math.max(0,g.stock[j.home]-1);o.hp=15}g.way=j.home;say('Contract lost'+(j.t==='defense'?' · station lost a fuel pack':''),6)}
+}
+function accept(i){let j=g.jobs[i];if(g.job||j.done)return;j.done=true;g.job={...j};let o=target()
+if(['defense','delivery','survey','supply','patrol','restore'].includes(j.t))o.known=true
+g.way=o.known?j.id:-2;g.dock=null;resume();say('Contract accepted · '+objective(),5)}
+function objective(){let j=g.job;if(!j)return g.permits<2?'Earn permits '+g.permits+'/2':g.enemies.length?'Clear '+g.enemies.length+' pirates':'Reach the exit gate'
+if(j.t==='patrol'&&j.started)return 'Patrol · '+g.enemies.filter(e=>e.raid).length+' hostiles'
+if(j.t==='capture'&&!j.link)return target().disabled?'Attach tow':'Disable the Runner · hold Fire'
+if(j.t==='supply')return 'Bring 12 fuel to Cinder mine'
+if(j.link)return 'Return to '+sites[j.home].name+(j.t==='escort'?' · stay within 750':'')
+if(j.t==='defense'&&j.started)return 'Defend '+target().name+' · '+target().hp+' HP · '+g.enemies.filter(e=>e.raid).length+' raiders'
+return ({defense:'Defend',delivery:'Deliver to',escort:'Escort',tow:'Tow',rescue:'Rescue',survey:'Scan',recovery:'Retrieve',restore:'Repair',bounty:'Hunt',patrol:'Patrol'})[j.t]+' '+target().name}
+function context(){
+let j=g.job
+if(j&&!j.link&&!['delivery','defense','bounty','patrol'].includes(j.t)&&(j.t!=='capture'||target().disabled)&&dist(p,target())<205)return [['tow','capture'].includes(j.t)?'Attach tow':j.t==='supply'?'Offload fuel':j.t==='restore'?'Restore gate':j.t==='escort'?'Hail ship':'Recover signal',j.id,'link']
+for(let [i,o] of sites.entries())if(!o.used&&dist(p,o)<(o.type==='port'?230:o.type==='wreck'&&g.fit.utility==='tractorBeam'?360:180)){
+if(o.type==='port')return ['Dock',i,'dock']
+if(i===0&&g.sector>1)return ['Backtrack · 6 fuel',i,'back']
+if(i===3)return [g.permits>=2&&!g.enemies.length?'Transit':'Inspect gate',i,'gate']
+if(o.type==='wreck')return ['Salvage',i,'loot']
+if(!j&&['escort','tow','rescue','recovery','survey'].includes(o.type)&&g.jobs.some(q=>q.id===i&&!q.done))return ['Answer call',i,'hail']}
+return null}
+function interact(){if(mode!=='fly')return;let a=context();if(!a)return;if(speed(p)>55){say('Brake below 55 u/s');return}
+let [,i,t]=a,o=sites[i],j=g.job
+if(t==='dock'){hint='';if(j?.link&&j.home===i&&['escort','tow','capture'].includes(j.t)&&dist(target(),o)>=380){say('Regroup first · '+face(angle(p,target()))+' · '+Math.round(dist(p,target()))+' u');return}if(j&&((j.link&&j.home===i&&(!['escort','tow','capture'].includes(j.t)||dist(target(),o)<380))||(j.t==='delivery'&&j.id===i)))finish(true)
+p.vx=p.vy=0;g.dock=i;portTab=0;station()}
+if(t==='gate'||t==='back'){if(g.job)say('Finish or abandon the contract first');else if(t==='gate'&&(g.enemies.length||g.permits<2))say('Clear all pirates and earn two permits');else if(p.fuel<7)say('Transit needs 6 fuel plus 1 reserve');else arrive(t==='back')}
+if(t==='loot')takeLoot(o)
+if(t==='hail'){let n=g.jobs.findIndex(q=>q.id===i&&!q.done),h=g.jobs[n].home;sites[h].known=true;panel('hail','<h2>'+o.name+' · distress</h2><p>Help requested by '+sites[h].name+'. Station location transmitted.</p>'+contract(n)+button('Decline','resume()'))}
+if(t==='link'){if(j.t==='supply'){if(p.fuel<15){say('Carry at least 15 fuel');return}p.fuel-=12;finish(true)}
+else if(j.t==='restore'){g.permits++;finish(true);say('Repair complete · both permits secured')}
+else if(j.t==='survey')finish(true);else{j.link=true;sites[j.home].known=true;g.way=j.home;if(['rescue','recovery'].includes(j.t))o.used=true;say(objective())}}
+save()}
+function pilot(dt,inp,eng){let speed=Math.hypot(p.vx,p.vy),turn=clamp((3.45-(stats.mass-12)*.052)*(g.fit.drive==='vectorDrive'?1.25:1),1.5,4.3)*dt,thrust=0,braking=false;
+if(inp.brake&&g.fit.utility==='retrothrusters')eng*=1.35;if(inp.mag>.11||inp.brake){if(inp.brake){braking=true;if(speed>3){const target=Math.atan2(-p.vy,-p.vx);const error=rotate(p,target,turn);thrust=clamp(speed/(eng*dt+1),0,1)*Math.max(0,Math.cos(error));}}else if(inp.aimOnly){rotate(p,Math.atan2(inp.y,inp.x),turn);thrust=0;}else if(activeMode==='manual'){const target=Math.atan2(inp.y,inp.x);const error=rotate(p,target,turn);thrust=inp.mag*Math.max(.04,Math.cos(error));}}
+if(braking&&speed<=3)p.vx=p.vy=0
+p.burn=thrust;p.vx+=Math.cos(p.a)*eng*thrust*dt;p.vy+=Math.sin(p.a)*eng*thrust*dt
+let v=Math.hypot(p.vx,p.vy),cap=g.job?.link&&g.job.t==='tow'?165:300+(PARTS[g.fit.drive].thrust-5)*15
+if(v>cap){p.vx*=cap/v;p.vy*=cap/v}
+p.x+=p.vx*dt;p.y+=p.vy*dt
+for(let [k,m] of [['x',W],['y',H]])if(p[k]<25||p[k]>m-25){p[k]=clamp(p[k],25,m-25);p['v'+k]*=-.32;say('Sector edge',1)}
+p.fuel=Math.max(0,p.fuel-dt*thrust*(held.boost?1.3:.45)*(g.fit.drive==='standard'?.8:1))}
+function damage(n){let v=Math.min(n,p.shield);p.shield-=v;let h=n-v;if(g.fit.utility==="ablativeArmor"){p.plate=(p.plate||0)+h;h-=Math.floor(p.plate/4);p.plate%=4}p.hp-=h;p.hit=g.time}
+function move(o,q,v,dt,min=0){let step=Math.min(Math.max(0,dist(o,q)-min),v*dt);o.a=angle(o,q);o.x+=Math.cos(o.a)*step;o.y+=Math.sin(o.a)*step}
+function tick(dt){
+g.time+=dt;systems(dt);p.cd-=dt;p.grace-=dt
+let j=g.job,field=g.fields.find(o=>dist(p,o)<o.r),ion=field?.type==='ion',tow=j?.link&&['tow','capture'].includes(j.t)
+p.zone=field?.type||''
+let x=stick.x+Number(!!held.d)-Number(!!held.a),y=stick.y+Number(!!held.s)-Number(!!held.w),mag=Math.min(1,Math.hypot(x,y))
+pilot(dt,{x,y,mag,aimOnly:aim5,brake:held.brake},(4200/(stats.mass+8)*(PARTS[g.fit.drive].thrust/6))*(tow?.65:1)*(held.boost?1.7:1)*(ion?(g.fit.drive==='ionDrive'?.9:.57):1))
+for(let o of g.rocks){let d=dist(p,o),a=angle(o,p),u=Math.cos(a),v=Math.sin(a)
+if(d<o.r+19){let dot=(p.vx-o.vx)*u+(p.vy-o.vy)*v;p.x=o.x+u*(o.r+20);p.y=o.y+v*(o.r+20);if(dot<0){p.vx-=1.38*dot*u;p.vy-=1.38*dot*v;if(dot< -55&&p.grace<=0){damage(Math.ceil(-dot/55));p.grace=1;say('Impact · '+Math.ceil(-dot/55)+' damage',1.5)}}}}
+if(p.zone==='debris'&&speed(p)>150&&p.grace<=0){damage(2);p.grace=1.4;say('Debris · slow below 150',1)}
+if(!ion&&g.time-(p.hit||0)>(g.fit.shield==='rapidShield'?2:6))p.shield=Math.min(stats.maxShield,p.shield+dt*1.2)
+if(g.time>=(g.nextScan||0)){discover();g.nextScan=g.time+.17}
+if(!j&&g.time>=(g.nextCall||0)){
+let h=g.jobs.find(v=>!v.done&&['tow','rescue','escort'].includes(v.t)&&!sites[v.id].known&&dist(p,sites[v.id])<range()+600)
+if(h&&g.time>10){say('SOS · '+sites[h.id].name+' · '+face(angle(p,sites[h.id]))+' · search nearby',4);g.nextCall=g.time+20}}
+if(j&&!j.link&&target().known&&g.way===-2)g.way=j.id
+if(j?.link&&['escort','tow','capture'].includes(j.t)){let o=target(),d=dist(p,o)
+if(tow||d<=750)move(o,p,tow?250:192,dt,105)
+else if(Math.floor(g.time)%3===0)say('Escort '+face(angle(p,o))+' · '+Math.round(d)+' u · regroup',1)
+if(tow&&d>280){j.link=false;g.way=j.id;say('Tow detached · reconnect')}}
+if(j?.t==='patrol'&&!j.started&&dist(p,target())<710){j.started=true;for(let dx of [-680,680])addFoe({x:target().x+dx,y:target().y},true)}
+if(j?.t==='defense'&&!j.started&&dist(p,target())<780){j.started=true;target().hp=30;for(let a of [0,2.1,4.2])addFoe({x:target().x+Math.cos(a)*860,y:target().y+Math.sin(a)*860},true);say('Raid inbound · hold Fire to engage')}
+for(let o of g.traffic){move(o,sites[o.to],o.rate,dt);if(dist(o,sites[o.to])<20)o.to=o.to===1?2:o.to===2?4:1}
+shoot(dt,j);j=g.job;g.enemies=g.enemies.filter(e=>e.hp>0)
+for(let e of g.enemies){
+let d=dist(p,e),escort=j?.link&&j.t==='escort'&&dist(e,target())<550,prey=e.raid?(j?.t==='patrol'?p:target()):escort?target():!safe()&&d<(g.fit.utility==="signalSuppressor"?790:1140)?p:null
+if(e.mark){let q=sites[e.mark];q.x=e.x;q.y=e.y
+if(d>range()){q.known=false;if(e.mark&&g.way===e.mark){if(j?.id===e.mark)g.way=-2;else{g.pin={x:q.x,y:q.y,name:'Last contact'};g.way=-1}}}
+if(j?.id===e.mark&&Math.floor(g.time)%6===0){j.signal={x:Math.round(q.x/550)*550,y:Math.round(q.y/550)*550}}}
+e.cd-=dt
+tactics(e,prey,dt)}
+updateBlockade();
+if(j&&target().hp<=0)finish(false);else if(j?.started&&!g.enemies.some(e=>e.raid))finish(true)
+shots=shots.filter(l=>(l.t-=dt)>0)
+if(p.hp<=0||p.fuel<=0){let dead=p.hp<=0,key=dead?'pods':'rescue'
+if(g[key]>0){g[key]--;if(g.job)finish(false);Object.assign(p,{x:sites[1].x,y:sites[1].y,hp:dead?18:p.hp,shield:4,vx:0,vy:0,fuel:Math.max(22,p.fuel)});sites[1].known=true;g.cr=Math.floor(g.cr*.65);g.dock=1;portTab=0;say((dead?'Escape pod deployed':'Fuel rescue')+' · 35% credit loss',8);station()}
+else{g.end=dead?'Ship lost':'Out of fuel';endScreen()}}
+}
+function button(label,action,off=false,hot=false){return '<button '+(hot?'class="hot" ':'')+(off?'disabled ':'')+'onclick="'+action+'">'+label+'</button>'}
+let aim5=false
+function toggleAim(){aim5=!aim5;$('aim5').className=aim5?'active':'';say(aim5?'Aim only · tap Aim again for thrust':'Thrust enabled',2)}
+function clearKeys(){aim5=false;$('aim5').className='';held={};stick={x:0,y:0};$('knob').style.transform='';document.querySelectorAll('.down').forEach(b=>b.classList.remove('down'))}
+function panel(m,html){mode=m;clearKeys();$('hud').hidden=true;$('veil').hidden=false;$('panel').innerHTML=html;$('panel').scrollTop=0;save()}
+function resume(){if(g.end)return endScreen();if(g.dock)return station();mode='fly';$('hud').hidden=false;$('veil').hidden=true;save()}
+function launch(){g.dock=null;resume()}
+function endScreen(){panel('end','<small>THE DRIFT / SECTOR REPORT</small><h1>'+g.end+'</h1><p>'+Math.floor(g.time/60)+' min · '+g.permits+' permits · '+g.kills+' raiders · '+g.cr+' cr</p>'+button('New sector','newGame()',false,true))}
+const packages=[
+ {id:'courier',name:'Needle',role:'Nimble courier',tag:'OUTRUN TROUBLE',fit:{drive:'fast',sensor:'basic',weapon:'laser',shield:'lightShield',utility:null},description:'Fast interceptor thrusters and a light defensive screen. Reach objectives quickly, but a thin shield punishes mistakes.',weakness:'Lower protection. A risky choice when ambushed.',advice:'For pilots who value speed, escape routes, and choosing their fights.'},
+ {id:'gunship',name:'Rook',role:'Patrol frigate',tag:'HOLD THE LINE',fit:{drive:'standard',sensor:'basic',weapon:'laser',shield:'mediumShield',utility:null},description:'Fixed pulse laser and medium shields on a fuel-efficient drive. Leaves room for heavier weapons. Holds its ground better than it runs.',weakness:'Slow travel and disengagement; stronger opponents can pin it down.',advice:'For pilots who expect to fight for their contracts.'},
+ {id:'hauler',name:'Mule',role:'Armored hauler',tag:'BRING IT HOME',fit:{drive:'standard',sensor:'basic',weapon:'laser',shield:'heavyShield',utility:null},description:'Heavy second-hand shields, a light pulse weapon and a low-consumption drive leave more room for salvaged cargo.',weakness:'Slow and lightly armed. Its armor is a shield system, not indestructible hull plating.',advice:'For cautious pilots interested in surviving and recovering valuable salvage.'}
+]
+function startFit(i){
+if(i>=0){let b=packages[i];g.fit={...b.fit,aux:null};g.owned={};for(let id of Object.values(g.fit))if(id)g.owned[id]=1;refresh();p.shield=stats.maxShield}
+g.chosen=true;resume()}
+function chooseShip(){panel('load','<small>GATE RUN / FRIGATE OUTFITTING</small><h1>Choose your loadout</h1><p>One chassis. Handling follows the installed equipment. All packages start with fixed pulse lasers. Aim the nose to fire. Find a turret in salvage or check Farpoint in Sector 2.</p><div class="grid">'+packages.map((b,i)=>'<div class="box"><small>'+b.role+'</small><h2>'+b.name+'</h2><p>'+b.description+'</p>'+button('Fly '+b.name,'startFit('+i+')')+'</div>').join('')+'</div>'+button('Balanced · fixed laser','startFit(-1)',false,true))}
+function newGame(){generate(Math.floor(Math.random()*4294967295));chooseShip()}
+function pause(){if(g.end)return endScreen()
+panel('pause','<small>SPACE PRIVATEER　 /　 SECTOR EXPLORATION LAB　 0.5.0</small><h1>GATE <em>RUN</em></h1><p>0'+g.sector+'　 /　 '+sectors[g.sector-1]+'　 ·　 Seed '+g.seed+'　 ·　 '+Math.floor(g.time)+'s in flight</p><div class="row">'+button(g.dock?'Station':g.time?'Resume':'Enter sector',g.time||g.chosen?'resume()':'chooseShip()',false,true)+button('Sector chart','chart()')+button('New seed','confirmReset()')+'</div><div class="box"><b>'+objective()+'</b><p>'+g.permits+'/2 permits · '+g.kills+' raiders · '+g.cr+' cr · '+g.pods+' pods · '+g.rescue+' rescues</p>'+(g.job?button('Abandon contract','finish(false);pause()'):'')+'</div><div class="grid"><div><b>01 / Find Kestrel</b><p>Steer along the amber bearing. Coast with the stick released. Brake early and dock within 230 u below 55 u/s.</p></div><div><b>02 / Earn passage</b><p>Clear every hostile and earn two permits. Use Chart → Hunt for a refreshed intercept. Each contract or three wrecks earns a permit. Finish active jobs before transit.</p></div><div><b>03 / Survive</b><p>Toggle Aim to rotate without thrust. Point at a pirate and hold Fire. Turrets track automatically. Violet ion clouds cut thrust and shield recharge. Slow below 150 through amber debris. Fuel burns under thrust only. Fixed weapons require nose aim. Reload at ports.</p></div></div><p>WASD / arrows · Space brake · Shift boost · F fire · R aim toggle · Q lock · X aux · E interact · M chart · Esc log. Landscape recommended. '+(storage?'Local autosave.':'Storage unavailable.')+'</p><div class="row" id="update5"></div>');updateUI()}
+function confirmReset(){panel('reset','<h2>Replace this sector?</h2><p>This discards the current run.</p>'+button('Keep run','resume()')+' '+button('Start over','newGame()'))}
+function trade(id,cost){if(g.cr<cost)return;g.cr-=cost
+if(id==='fuel'){g.stock[g.dock]--;p.fuel=Math.min(100,p.fuel+25)}
+else if(id==='repair')p.hp=30
+else if(['pods','rescue'].includes(id)){g[id]++;g[id+'Bought']=true}
+else if(id==='info'){let i=intel();if(i!=null)sites[i].known=true}
+station()}
+const tips={escort:'Follow the signal. Hail, then keep the ship within 750 u to port.',tow:'Match speed and attach. Deliver to the issuing station.',defense:'Approach the facility. Stop three raiders before it falls.',rescue:'Pick up survivors and return to the issuing station.',survey:'Investigate the beacon at low speed.',recovery:'Pick up the log and bring it back.',delivery:'Dock at the destination with the sealed cargo.',patrol:'Reach Relay 8 and clear two interceptors.',bounty:'Track the moving signal and defeat Red Wake.',capture:'Disable the Runner, then tow it back to port.',supply:'Deliver 12 fuel to the mine. Keep at least 3 in reserve.',restore:'Install the port’s spare gate core for two permits.'}
+function contract(i){let j=g.jobs[i],q=sites[j.id];return '<div class="box"><small>'+j.t.toUpperCase()+' / '+(q.known?'LOCATED':['defense','delivery','survey','supply','patrol','restore'].includes(j.t)?'EXACT ON ACCEPT':'SEARCH ±600 U')+'</small><h2>'+q.name+'</h2><p>'+tips[j.t]+'</p><p>'+j.reward+' cr · '+(j.t==='restore'?'2 permits':'permit')+' · '+(intel()!=null?'new intel':'75 cr bonus')+(j.part?'<br><em>+ '+CAREER_NAMES[j.part]+'</em>':'')+'</p>'+button('Accept & launch','accept('+i+')',!!g.job)+'</div>'}
+function station(){let i=g.dock,price=i===1?48:35,fix=(30-p.hp)*3
+let buy=(name,id,n,off=false)=>button(name+(n?' · '+n+' cr':''),"trade('"+id+"',"+n+")",off||n>g.cr)
+let html='<small>BERTH 0'+i+'　 /　 '+g.cr+' CR　 /　 FUEL '+Math.floor(p.fuel)+'　 /　 HULL '+p.hp+'/30　 /　 '+g.permits+' PERMITS</small><h2>'+sites[i].name+' Station</h2><div class="row">'+button('Depart','launch()',false,true)+['Services','Contracts','Hangar','Market'].map((x,k)=>button(x,'hint=String();portTab='+k+';station()',portTab===k)).join('')+button('Chart','chart()')+'</div><p>'+(until>g.time?note:'')+'</p>'
+if(portTab===0&&g.lastFind)html+='<em>Last recovery · '+g.lastFind+'</em>'
+if(portTab===0)html+='<div class="box row">'+buy('+25 fuel ×'+g.stock[i],'fuel',price,!g.stock[i]||p.fuel>=100)+buy('Repair','repair',fix,!fix)+buy('Pod','pods',200,g.podsBought)+buy('Rescue','rescue',125,g.rescueBought)+buy('Navigation fix','info',170,intel()==null)+'</div><p>Stock is finite. One spare pod and one fuel rescue available per sector. Coasting is free. Transit costs 6 fuel plus 1 in reserve.</p>'
+if(portTab===1){let list=g.jobs.map((j,k)=>j.home===i&&!j.done?contract(k):'').join('');html+=(g.job?'<div class="box">'+objective()+' '+button('Abandon','finish(false);station()')+'</div>':'')+'<div class="grid">'+(list||'No further contracts here.')+'</div>'}
+if(portTab===0)html+=button('Reload launchers · 35 cr','reloadAmmo()',g.cr<35||g.ammo===6&&g.rockets===3)
+if(portTab>=2)html+=outfitter(portTab===3)
+panel('station',html)
+if(portTab===2){let a=$('preview').getContext('2d');a.translate(68,64);art52Render(a,{x:0,y:0,a:-Math.PI/2},{appearance:{hull:'wedge'},...art52Geometry({hull:'wedge'},56),parts:art52Parts(g.fit)},{shield:false})}}
+function resize(){vw=innerWidth;vh=innerHeight;let d=Math.min(devicePixelRatio||1,2);C.width=vw*d;C.height=vh*d;c.setTransform(d,0,0,d,0,0);zoom=clamp(Math.max(vw/1640,vh/1250),.42,1.1)}
+function ring(ctx,x,y,r,color,fill=false,w=1){ctx.beginPath();ctx.arc(x,y,r,0,TAU);if(fill){ctx.fillStyle=color;ctx.fill()}else{ctx.lineWidth=w;ctx.strokeStyle=color;ctx.stroke()}}
+function line(ctx,a,b,color,w=1){ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.strokeStyle=color;ctx.lineWidth=w;ctx.stroke()}
+function label(ctx,t,x,y,col='#fff',size=12){ctx.font='bold '+size+'px monospace';ctx.textAlign='center';ctx.fillStyle=col;ctx.fillText(t,x,y)}
+function color(i){return i===3||i===0?gold:i<=4?mint:ice}
+function chart(){if(g.end)return;let j=g.job
+panel('chart','<div class="row">'+button(g.dock?'Station':'Fly','resume()',false,true)+button('Log','pause()')+button('Objective','track()')+button('Hunt','hunt()')+'<small>'+g.permits+'/2 · '+g.enemies.length+' PIRATES · S'+g.sector+'</small></div><canvas id="map" width="1152" height="720"></canvas><p id="caption">Tap to set a waypoint. Shaded space is uncharted. Yellow is your position.</p>')
+let m=$('map'),b=m.getContext('2d'),k=m.width/W
+for(let key of Object.keys(g.fog)){let [x,y]=key.split(',').map(Number);b.fillStyle='#152e40';b.fillRect(x*k*250,y*k*250,250*k+1,250*k+1)}
+for(let i=0;i<=W;i+=1000){line(b,{x:i*k,y:0},{x:i*k,y:720},'#66839739');line(b,{x:0,y:i*k},{x:1152,y:i*k},'#66839739')}
+for(let q of g.fields)if(q.known)ring(b,q.x*k,q.y*k,q.r*k,q.type==='ion'?'#a777ff70':'#ffae5760',true)
+for(let q of g.rocks)if(dist(q,p)<range())ring(b,q.x*k,q.y*k,q.r*k,'#8699a2',true)
+for(let q of g.enemies)if(dist(p,q)<range())ring(b,q.x*k,q.y*k,5,red,true)
+let wp=bearing();if(wp&&wp.known!==false){b.setLineDash([7,6]);line(b,{x:p.x*k,y:p.y*k},{x:wp.x*k,y:wp.y*k},gold,2);b.setLineDash([]);ring(b,wp.x*k,wp.y*k,g.way===-2?600*k:15,gold)}
+else if(wp){let a=angle(p,wp);line(b,{x:p.x*k,y:p.y*k},{x:p.x*k+90*Math.cos(a),y:p.y*k+90*Math.sin(a)},gold,3)}
+sites.forEach((q,i)=>{if(!q.known||q.used||tracker(q.type)&&dist(p,q)>range())return;ring(b,q.x*k,q.y*k,i<5?9:5,color(i),true);label(b,q.name,clamp(q.x*k,65,1087),q.y*k-14,color(i),17)})
+ring(b,p.x*k,p.y*k,range()*k,mint);ring(b,p.x*k,p.y*k,7,gold,true)
+m.onpointerdown=e=>{let rect=m.getBoundingClientRect(),q={x:(e.clientX-rect.left)*W/rect.width,y:(e.clientY-rect.top)*H/rect.height,name:'Waypoint',known:true}
+let pick=sites.filter(o=>o.known&&!o.used&&dist(o,q)<W*18/rect.width).sort((a,b)=>dist(q,a)-dist(q,b))[0]
+g.way=pick?sites.indexOf(pick):-1;g.pin=q;chart();$('caption').textContent=(pick||q).name+' · '+Math.round(dist(p,pick||q))+' u · Fly there manually.'}}
+function track(){let j=g.job;g.way=j?j.link?j.home:target().known?j.id:-2:g.permits>=2&&sites[3].known?3:1;chart()}
+function vessel(o,hull,r,thrust=0){let appearance={hull,palette:hull},fit=hull==='wedge'?g.fit:{drive:o.drive||'standard',weapon:hull==='shark'?o.weapon:null}
+art52Render(c,o,{appearance,...art52Geometry(appearance,r),parts:art52Parts(fit)},{shield:false,thrust,time:g.time})}
+function building(q,i){
+c.save();c.translate(q.x,q.y)
+let col=color(i),gate=i===0||i===3
+ring(c,0,0,gate?180:230,col+'50');ring(c,0,0,gate?96:116,'#040d18',true)
+ring(c,0,0,gate?88:105,'#526372',false,14);ring(c,0,0,gate?75:93,col,false,3)
+for(let n=0;n<8;n++){c.rotate(TAU/8);c.fillStyle='#252f38';c.fillRect(-14,62,28,54);c.strokeStyle='#9a9683';c.lineWidth=2;c.strokeRect(-14,62,28,54);c.fillStyle=col;c.fillRect(-8,101,16,5)}
+if(gate){for(let n=0;n<6;n++)ring(c,0,0,10+((n*10+g.time*14)%60),col+'50',false,2)}
+else{for(let n=0;n<4;n++){c.rotate(Math.PI/2);c.fillStyle='#687780';c.fillRect(-10,0,20,96)}ring(c,0,0,47,'#192535',true);ring(c,0,0,43,'#b8c3be',false,5);label(c,i===4?'M':'H',0,12,mint,36)}
+c.restore()}
+function arrow(q,col,name){let a=angle(p,q),x=vw/2+Math.cos(a)*Math.min(vw*.32,vh*.39),y=vh/2+Math.sin(a)*vh*.23
+c.save();c.translate(x,y);c.rotate(a);c.fillStyle=col;c.beginPath();c.moveTo(10,0);c.lineTo(-6,-6);c.lineTo(-3,0);c.lineTo(-6,6);c.fill();c.restore();if(name)label(c,name,x,y+20,col,11)}
+function render(){
+c.fillStyle='#05111c';c.fillRect(0,0,vw,vh)
+let grad=c.createRadialGradient(vw*.25,vh*.3,0,vw*.25,vh*.3,vw*.7);grad.addColorStop(0,'#163347');grad.addColorStop(1,'#06111c');c.fillStyle=grad;c.fillRect(0,0,vw,vh)
+for(let n=0;n<490;n++){let d=.02+(n%8)*.018,x=(n*439.17+Math.sin(n)*157-p.x*d)%vw,y=(n*97.31+Math.cos(n)*162-p.y*d)%vh;c.fillStyle=['#96bdcc88','#f4efe15e','#d4faffb0'][n%3];c.fillRect((x+vw)%vw,(y+vh)%vh,n%3===2?1.7:1,1.4)}
+c.save();c.translate(vw/2,vh/2);c.scale(zoom,zoom);c.translate(-p.x,-p.y)
+c.strokeStyle='#ffc17d';c.lineWidth=6;c.strokeRect(0,0,W,H)
+let rad=range()
+for(let o of g.fields)if(dist(p,o)<rad+o.r){let col=o.type==='ion'?'#b587ff':gold;ring(c,o.x,o.y,o.r,col+'24',true);ring(c,o.x,o.y,o.r,col+'a0',false,2);for(let i=0;i<148;i++){let t=i*2.4+g.time*.018,r=o.r*Math.sqrt(i/148);c.fillStyle=col+'99';c.fillRect(o.x+Math.sin(t)*r,o.y+Math.cos(t)*r,4+i%7,3)}label(c,o.type.toUpperCase(),o.x,o.y,col,18/zoom)}
+for(let q of g.rocks)if(dist(p,q)<rad+q.r){c.beginPath();for(let n=0;n<11;n++){let a=n*TAU/11,r=q.r*(.92+.11*Math.sin(19*a+q.phase));c.lineTo(q.x+r*Math.cos(a),q.y+r*Math.sin(a))}c.closePath();c.fillStyle='#414651';c.fill();c.strokeStyle='#aa9989';c.lineWidth=2;c.stroke();ring(c,q.x-q.r*.22,q.y+q.r*.18,q.r*.31,'#272f39',true)}
+sites.forEach((q,i)=>{if(!q.known||q.used||dist(p,q)>rad)return;if(tracker(q.type)&&!q.disabled){label(c,q.name,q.x,q.y+60,ice,11/zoom);return}
+if(i<=4)building(q,i)
+else if(['escort','tow','capture'].includes(q.type))vessel({...q,a:q.a||0},'hauler',40,q.a?1:0)
+else{c.save();c.translate(q.x,q.y);c.rotate(i*.83);c.fillStyle='#7f7164';c.fillRect(-24,-14,40,30);c.fillStyle='#424b53';c.fillRect(-11,-28,24,54);c.restore();ring(c,q.x,q.y,42+Math.sin(g.time*3)*5,ice)}
+label(c,q.name,q.x,q.y-(i<5?126:48)-6/zoom,color(i),12/zoom)})
+for(let o of g.traffic)if(dist(p,o)<rad){vessel(o,'hauler',35,1);label(c,'Trader',o.x,o.y-52,mint,11/zoom)}
+for(let e of g.enemies)if(dist(p,e)<rad){vessel(e,'shark',28,1);ring(c,e.x,e.y,37,e===gunLock?gold:red);label(c,(e.role+' ')+e.hp,e.x,e.y-48,red,11/zoom)}
+for(let b of g.bolts){line(c,b,{x:b.x-b.vx*.07,y:b.y-b.vy*.07},red,4);ring(c,b.x,b.y,5,gold,true)};for(let l of shots)line(c,l,l.to,l.col,4)
+vessel(p,'wedge',clamp(22/zoom,24,39),p.burn);if(p.shield)ring(c,p.x,p.y,clamp(27/zoom,30,46),'#6ae6ff80',false,2)
+if(speed(p)>8)line(c,p,{x:p.x+p.vx*.39,y:p.y+p.vy*.39},mint,2)
+c.restore()
+let wp=bearing(),d=wp?dist(p,wp):0
+if(wp&&d>90)arrow(wp,gold)
+if(g.job?.link&&g.job.t==='escort'&&dist(p,target())>470)arrow(target(),mint,'Escort')
+if(g.time-p.hit<.35){c.strokeStyle='#ff695680';c.lineWidth=12;c.strokeRect(0,0,vw,vh)}
+if(!p.zone){let near=g.fields.find(o=>dist(p,o)-o.r<380);if(near)arrow(near,near.type==='ion'?ice:gold,near.type.toUpperCase())}
+
+let threat=g.enemies.includes(gunLock)&&dist(p,gunLock)<rad?gunLock:g.enemies.filter(o=>dist(p,o)<rad).sort((a,b)=>dist(a,p)-dist(b,p))[0]
+if(threat){let covered=blocker(p,threat),inReach=dist(p,threat)<gun().range
+arrow(threat,covered?gold:inReach?mint:red,covered?'COVER':Math.round(dist(p,threat))+' / '+gun().range)
+if(g.fit.weapon!=='trackingLaser')line(c,{x:vw/2,y:vh/2},{x:vw/2+Math.cos(p.a)*95,y:vh/2+Math.sin(p.a)*95},gold,1.6)}
+let r=vh<500?36:54,x=vw-r-19,y=vh<500?93:126
+if(vw<600){x=vw-r-13;y=vh*.31}
+ring(c,x,y,r,'#041018d9',true);ring(c,x,y,r,'#789baf');ring(c,x,y,r*.5,'#33505c')
+for(let list of [sites,g.traffic,g.enemies,g.rocks])for(let o of list)if(!o.used&&!tracker(o.type)&&dist(p,o)<rad)ring(c,x+(o.x-p.x)*r/rad,y+(o.y-p.y)*r/rad,list===g.rocks?1.4:3,list===g.enemies?red:list===g.rocks?'#948a82':mint,true)
+ring(c,x,y,2,gold,true)
+let eta=wp&&wp.known!==false&&speed(p)>90&&d<speed(p)*(1.25+speed(p)/260)&&Math.cos(wrap(Math.atan2(p.vy,p.vx)-angle(p,wp)))>.6
+$('aux').hidden=!g.fit.aux||g.fit.aux==='pointDefense';$('aux').textContent=g.auxAt>g.time?Math.ceil(g.auxAt-g.time)+'s':g.fit.aux==='rocketPod'?'RKT '+g.rockets:'AUX'
+let a=context();$('act').hidden=!a;if(a)$('act').textContent=(speed(p)>55?'Slow · ':'')+a[0]+' [E]'
+$('stats').textContent='HULL '+p.hp+'  SH '+Math.floor(p.shield)+'  FUEL '+Math.ceil(p.fuel)+'  '+Math.round(speed(p))+'u/s  ☠ '+g.enemies.length+'  S'+g.sector+(g.fit.weapon==='long'?' M'+g.ammo:'')
+$('course').textContent=(wp?(wp.known===false?'Radio bearing':wp.name||'Signal area')+' '+face(angle(p,wp))+(wp.known===false?'':' · '+Math.round(d)+'u')+'  /  ':'')+objective()
+$('notice').textContent=eta?'Approach · brake now':until>g.time?note:p.zone==='ion'?'ION · thrust reduced':p.zone?'DEBRIS · keep below 150':threat?'PIRATE · '+(blocker(p,threat)?'COVER':dist(p,threat)<gun().range?'IN RANGE':'CLOSE DISTANCE'):p.fuel<20?'LOW FUEL':dist(p,sites[0])<440?'Arrival gate · steer toward amber':safe()?'Port perimeter':''
+}
+for(let id of ['fire','brake','boost','aux']){let b=$(id);b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);held[id]=true;b.classList.add('down')};b.onlostpointercapture=b.onpointerup=b.onpointercancel=()=>{held[id]=false;b.classList.remove('down')}}
+let joy=$('joy')
+function drag(e){let q=joy.getBoundingClientRect(),x=(e.clientX-q.left)/q.width*2-1,y=(e.clientY-q.top)/q.height*2-1,r=Math.max(1,Math.hypot(x,y));stick={x:x/r,y:y/r};$('knob').style.transform='translate('+stick.x*70+'%,'+stick.y*70+'%)'}
+joy.onpointerdown=e=>{joy.setPointerCapture(e.pointerId);drag(e)};joy.onpointermove=e=>{if(joy.hasPointerCapture(e.pointerId))drag(e)}
+joy.onlostpointercapture=joy.onpointerup=joy.onpointercancel=()=>{stick={x:0,y:0};$('knob').style.transform=''}
+function key(e){return ({arrowup:'w',arrowdown:'s',arrowleft:'a',arrowright:'d',' ':'brake',shift:'boost',f:'fire',x:'aux'})[e.key.toLowerCase()]||e.key.toLowerCase()}
+window.onkeydown=e=>{let k=key(e);if(k==='brake')e.preventDefault();if(e.repeat)return;if(k==='escape'||k==='m'){if(mode==='fly')k==='m'?chart():pause();else resume();return}if(mode==='fly'){if(k==='r')toggleAim();else if(k==='q')cycle();else if(k==='e')interact();else held[k]=true}}
+window.onkeyup=e=>held[key(e)]=false
+window.onresize=resize;window.onblur=()=>{if(mode==='fly')pause()};window.onpagehide=save
+document.onvisibilitychange=()=>{if(document.hidden){if(mode==='fly')pause();save()}else check5()}
+let last=0,checkpoint=0
+function loop(now){let dt=Math.min(.12,(now-last)/1000);last=now
+if(mode==='fly'){while(dt>0&&mode==='fly'){let step=Math.min(dt,1/60);tick(step);dt-=step}render();if(now-checkpoint>2500){save();checkpoint=now}}
+requestAnimationFrame(loop)}
+resize();try{let v=JSON.parse(localStorage.getItem(saveKey));if(v){bind(v);if(!g.time&&!g.chosen&&g.fit.weapon==="trackingLaser"){g.fit.weapon="laser";delete g.owned.trackingLaser}seedEconomy();refresh()}}catch{}
+if(!g)generate(Math.floor(Math.random()*4294967295));render();pause();requestAnimationFrame(loop);check5()
+</script></html>
