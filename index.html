@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><title>Gate Run • The Drift • Sector Lab v0.4.0</title>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><title>Gate Run • The Drift • Sector Lab v0.5.0</title>
 <style>
 *{box-sizing:border-box;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
 body{margin:0;color:#eceada;background:#061019;font:14px system-ui;overflow:hidden;--a:#ffc16d;--c:#79e7d3;--l:#516069}
@@ -15,8 +15,10 @@ h1,h2,p{margin:0 0 10px}h1{font-size:clamp(28px,6vh,56px);letter-spacing:-1px;fo
 @media(orientation:portrait){#course{top:78px;max-width:95%}#notice{bottom:189px;max-width:90%}#act{bottom:142px}#joy{width:120px}#stats{width:100%}}
 #lockBtn,#aux{position:absolute;right:5px;bottom:98px;min-height:35px;padding:7px 12px}#aux{bottom:143px;background:#803c31}.box .row{margin-top:5px}button:disabled{opacity:.62}
 @media(max-height:520px){#lockBtn{bottom:84px}#aux{bottom:125px}#course{max-width:55%}}
+#aim5{position:absolute;right:93px;bottom:122px;min-height:35px}#aim5.active{background:#ffc16d;color:#091620}
+@media(max-height:520px){#aim5{right:79px;bottom:101px}}
 </style>
-<canvas id="sky"></canvas><div id="hud"><header><div id="stats"></div><div class="row"><button onclick="chart()">Chart</button><button onclick="pause()">Log Ⅱ</button></div></header><div id="course"></div><div id="joy"><div id="knob"></div></div><button id="brake">Brake</button><button id="boost">Boost</button><button id="lockBtn" onclick="cycle()">Lock</button><button id="aux">Aux</button><button id="fire">Fire</button><div id="notice"></div><button id="act" class="hot" onclick="interact()"></button></div>
+<canvas id="sky"></canvas><div id="hud"><header><div id="stats"></div><div class="row"><button onclick="chart()">Chart</button><button onclick="pause()">Log Ⅱ</button></div></header><div id="course"></div><div id="joy"><div id="knob"></div></div><button id="brake">Brake</button><button id="boost">Boost</button><button id="aim5" onclick="toggleAim()">Aim</button><button id="lockBtn"  onclick="cycle()">Lock</button><button id="aux">Aux</button><button id="fire">Fire</button><div id="notice"></div><button id="act" class="hot" onclick="interact()"></button></div>
 <div id="veil"><div id="panel"></div></div><script>
 'use strict';
 const $=id=>document.getElementById(id),C=$('sky'),c=C.getContext('2d'),W=16200,H=10125,TAU=Math.PI*2,saveKey='gateRun.sector.040',activeMode='manual',clamp=(n,a,b)=>Math.max(a,Math.min(b,n)),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),angle=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x),speed=o=>Math.hypot(o.vx,o.vy),wrap=x=>Math.atan2(Math.sin(x),Math.cos(x)),rotate=(p,a,t)=>{p.a+=clamp(wrap(a-p.a),-t,t);return wrap(a-p.a)},face=a=>['E','SE','S','SW','W','NW','N','NE'][(Math.round(a*4/Math.PI)+8)%8],mint='#80efda',gold='#ffbd69',red='#ff725f',ice='#afc7ff'
@@ -133,9 +135,111 @@ let career,stats,rocks,filter='drive',hint='',gunLock=null
 const WORLD={w:W,h:H},PIRATE_LASER={speed:410},distance=dist,slots=['drive','sensor','weapon','shield','utility','aux'],sectors=['The Drift','Outer Belt','Crossfire','Cinder Lane','Broken Arc','Black Reach','Blind Passage','Ash Meridian','Last Light']
 for(let [id,slot,cost] of [['balanced','drive',95],['basic','sensor',45],['laser','weapon',65]])CAREER_SHOP.push({id,slot,cost})
 function refresh(){career=g;stats=careerValidFit(g.fit);p.shield=Math.min(p.shield,stats.maxShield);rocks=g.rocks;gunLock=null}
+// Sector inventory and salvage are rolled once, using independent streams.
+const gradeNames=['Commercial','Specialized','Military','Advanced','Experimental','Unique']
+const unlock=[1,2,4,6,8,Infinity]
+const grades=[
+'standard balanced basic laser lightBeam lightShield mediumShield surveyDrive',
+'fast survey compactSensor medium trackingLaser salvageRig tractorBeam retrothrusters',
+'heavy long heavyShield ionDrive rapidShield rocketPod pointDefense ablativeArmor',
+'deepSensor vectorDrive militaryBeam longPulse shieldCapacitor signalSuppressor ionDisruptor',
+'gateSensor reinforcedShield hullRepairDrone efficientBeam ecm',
+'driftLance'
+].map(s=>s.split(' '))
+PARTS.driftLance={s:2,p:2,m:2}
+MODULES.driftLance={name:'Drift lance',damage:5,range:5}
+CAREER_NAMES.driftLance='Drift lance'
+CAREER_SHOP.push({id:'driftLance',cost:1800,slot:'weapon'})
+const tier=id=>grades.findIndex(row=>row.includes(id))
+const marketable=id=>tier(id)>=0&&unlock[tier(id)]<=g.sector
+function roll5(key){
+ let h=g.seed>>>0
+ for(let c of key)h=Math.imul(h^c.charCodeAt(0),16777619)
+ h=Math.imul(h^(h>>>16),0x7feb352d);h=Math.imul(h^(h>>>15),0x846ca68b)
+ return ((h^(h>>>16))>>>0)/4294967296
+}
+function shelves(port){
+ let list=['laser','standard','basic','lightShield']
+ let focus=port===1?['drive','utility','sensor']:['weapon','shield','aux']
+ for(let rank=0;rank<5;rank++){
+ if(g.sector<unlock[rank])continue
+ let score=id=>roll5('shelf/'+port+'/'+id)+(focus.includes(CAREER_SHOP.find(q=>q.id===id).slot)?.49:0)
+ let options=grades[rank].filter(id=>!list.includes(id)).sort((a,b)=>score(b)-score(a))
+ list.push(...options.slice(0,rank===0?2:3))}
+ if(port===2&&g.sector===2&&!list.includes('trackingLaser'))list.push('trackingLaser')
+ return list
+}
+function findPart(key){
+ const chance=roll5(key+'/chance')
+ if(chance>=.15)return null
+ let top=unlock.filter(v=>v<=g.sector).length-1
+ let rank=chance<.001?5:chance<.003?4:chance<.009?Math.min(4,top+2):chance<.04?Math.min(4,top+1):Math.floor(roll5(key+'/grade')*(top+1))
+ let options=grades[rank]
+ return options[Math.floor(roll5(key+'/part')*options.length)]
+}
+function arm(e){
+ if(e.weapon)return
+ let key='pirate/'+g.serial++
+ let roll=roll5(key)
+ e.weapon=e.role==='Commodore'?'militaryBeam':roll<.08?'trackingLaser':e.role==='Lancer'&&g.sector>=4?'longPulse':roll<.18?'medium':'laser'
+ e.drive=roll5(key+'/drive')<.15?'fast':'standard'
+ e.salvaged=roll5(key+'/drop')<.085?(roll5(key+'/select')<.72?e.weapon:e.drive):null
+}
+function seedEconomy(){
+ g.serial??=0
+ g.shelves??=[null,shelves(1),shelves(2)]
+ g.enemies.forEach(arm)
+ sites.forEach((q,i)=>{if(q.type==='wreck'&&!q.scrap&&q.part===undefined)q.part=findPart('wreck/'+i)})
+ g.jobs.forEach((j,i)=>{if(j.part===undefined)j.part=findPart('job/'+i)})
+}
+function award(id){
+ if(!id)return ''
+ let name=CAREER_NAMES[id],text
+ if(g.owned[id]){let cash=Math.round(CAREER_SHOP.find(q=>q.id===id).cost*.25);g.cr+=cash;text=name+' duplicate · +'+cash+' cr'}
+ else {g.owned[id]=1;text=gradeNames[tier(id)]+' · '+name+' in hangar'}
+ g.lastFind=text
+ return ' · '+text
+}
+function available(id){return marketable(id)&&g.shelves[g.dock]?.includes(id)}
+function takeLoot(o){
+ o.used=true;let cash=g.fit.utility==='salvageRig'?81:65,fuel=o.scrap?2:7
+ g.cr+=cash;p.fuel=Math.min(100,p.fuel+fuel);g.fuelLoot=(g.fuelLoot||0)+1
+ let msg='Salvaged '+cash+' cr · up to '+fuel+' fuel'
+ if(g.fuelLoot%3===0){g.permits++;sites[3].known=true;g.way=3;msg+=' · +1 permit'}
+ say(msg+award(o.part),o.part?8:3)
+}
+const version5='0.5.0'
+let next5='',updateText='',checking5=false
+function updateUI(){
+ let el=$('update5')
+ if(el)el.innerHTML=button('Check for updates','check5(true)',checking5)+' '+(next5?button('Save & load '+next5,'apply5()',false,true):'<em>'+updateText+'</em>')
+}
+async function check5(manual=false){
+ if(checking5)return
+ if(!/^https?:$/.test(window.location?.protocol)){if(manual){updateText='Update checks require a hosted copy.';updateUI()}return}
+ checking5=true;updateText='Checking…';updateUI()
+ let ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),9000)
+ try{
+ let r=await fetch('./index.html?check='+Date.now(),{cache:'no-store',signal:ctrl.signal,mode:'same-origin'})
+ if(!r.ok)throw Error()
+ let match=(await r.text()).match(/<title>Gate Run[^<]*?v(\d+\.\d+\.\d+)<\/title>/i)
+ if(!match)throw Error()
+ let a=match[1].split('.').map(Number),b=version5.split('.').map(Number),k=a.findIndex((n,i)=>n!==b[i])
+ next5=k>=0&&a[k]>b[k]?match[1]:''
+ updateText=next5?'':'Current version · '+version5
+ if(next5&&mode==='fly')say('Update ready · open Log',6)
+ }catch{updateText=manual?'Check unavailable. Play continues offline.':''}
+ finally{clearTimeout(timeout);checking5=false;updateUI()}
+}
+function apply5(){
+ if(!next5)return
+ try{localStorage.setItem(saveKey,JSON.stringify(g))}catch{next5='';updateText='Save failed. Update paused.';updateUI();return}
+ window.location.replace('./index.html?release='+next5)
+}
+
 function prepare(){
-g.fit={drive:'balanced',sensor:'basic',shield:'mediumShield',weapon:'trackingLaser',utility:null,aux:null}
-g.owned={basic:1,balanced:1,mediumShield:1,laser:1,trackingLaser:1}
+g.fit={drive:'balanced',sensor:'basic',shield:'mediumShield',weapon:'laser',utility:null,aux:null}
+g.owned={basic:1,balanced:1,mediumShield:1,laser:1}
 g.bolts=[];g.stock=[0,3,2];g.fuelDrops=0;g.sector=1;g.bank={};g.ammo=6;g.rockets=3;g.level=1
 let random=rnd(g.seed^5381)
 for(let o of g.rocks){let a=random()*TAU,v=13+random()*44;Object.assign(o,{vx:v*Math.cos(a),vy:v*Math.sin(a),phase:o.spin,spin:random()*.55-.275,mass:o.r*o.r})}
@@ -156,7 +260,7 @@ else generate((root+n*198491)>>>0,true)
 Object.assign(g,keep,{root,sector:n,bank,player:ship,way:back?1:g.cleared?3:1,nextScan:0})
 Object.assign(p,{x:sites[back?3:0].x,y:sites[back?3:0].y,vx:0,vy:0,fuel:p.fuel-6,grace:3})
 if(first&&n%3===0){let flagship=g.enemies.at(-1);flagship.hp=24+n;flagship.role='Commodore'}
-g.chosen=true;refresh();discover();say('Sector '+n+' · '+sectors[n-1]);save()
+g.chosen=true;seedEconomy();refresh();discover();say('Sector '+n+' · '+sectors[n-1]);save()
 }
 function updateBlockade(){
 if(!g.enemies.length&&!g.cleared){g.cleared=true;sites[3].known=true;g.way=3;say('Blockade broken · exit coordinates decoded',6)}
@@ -181,15 +285,15 @@ for(let r of rocks){let dx=r.x-e.x,dy=r.y-e.y;if(Math.abs(dx)>400||Math.abs(dy)>
 let u=e.vx-r.vx,w=e.vy-r.vy,T=clamp((dx*u+dy*w)/(u*u+w*w+1),0,1.35)
 if(Math.hypot(dx-u*T,dy-w*T)<r.r+54){let b=Math.atan2(dy,dx)+(dx*w-dy*u>=0?1.82:-1.82);x+=190*Math.cos(b);y+=190*Math.sin(b)}}
 for(let b of g.enemies){let L=dist(b,e);if(L>0&&L<140){x+=(e.x-b.x)/L*120;y+=(e.y-b.y)/L*120}}
-let slow=e.slow>g.time?.25:1,acc=dt*235
+let slow=e.slow>g.time?.25:1,acc=dt*(e.drive==="fast"?290:235)
 e.vx=clamp(e.vx+clamp(x*slow-e.vx,-acc,acc),-235,235);e.vy=clamp(e.vy+clamp(y*slow-e.vy,-acc,acc),-235,235)
 e.x=clamp(e.x+e.vx*dt,80,W-80);e.y=clamp(e.y+e.vy*dt,80,H-80)
 for(let r of rocks){if(Math.abs(e.x-r.x)>120)continue;let h=dist(e,r);if(h<r.r+22){let b=angle(r,e);e.x=r.x+Math.cos(b)*(r.r+23);e.y=r.y+Math.sin(b)*(r.r+23)}}
 let aim=prey?pirateCombatAim(e,{...prey,vx:prey.vx||0,vy:prey.vy||0}):Math.atan2(e.vy,e.vx)
 rotate(e,aim,dt*3.4)
-if(prey&&d<desired+205&&e.cd<=0&&Math.abs(wrap(aim-e.a))<.17&&!blocker(e,q)&&!(g.ecm>g.time)){
+if(prey&&d<desired+205&&e.cd<=0&&(e.weapon==='trackingLaser'||Math.abs(wrap(aim-e.a))<.17)&&!blocker(e,q)&&!(g.ecm>g.time)){
 e.cd=role==='Commodore'?1.04:role==='Hunter'?1.55:2.15
-g.bolts.push({x:e.x,y:e.y,vx:410*Math.cos(aim)+.15*e.vx,vy:410*Math.sin(aim)+.15*e.vy,life:1.85,power:role==='Lancer'?3:2,to:q===p?-1:sites.indexOf(q)})}}
+g.bolts.push({x:e.x,y:e.y,vx:410*Math.cos(aim)+.15*e.vx,vy:410*Math.sin(aim)+.15*e.vy,life:1.85,power:e.weapon==='militaryBeam'?4:e.weapon==='medium'||e.weapon==='longPulse'||role==='Lancer'?3:2,to:q===p?-1:sites.indexOf(q)})}}
 function missiles(dt){
 g.bolts=g.bolts.filter(b=>{b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt
 if(b.life<=0||rocks.some(o=>Math.abs(o.x-b.x)<90&&dist(o,b)<o.r))return false
@@ -214,7 +318,7 @@ let w=gun(),aux=g.fit.aux,A=held.aux&&!(g.auxAt>g.time)&&aux&&aux!=='pointDefens
 if(A&&aux==='ecm'){g.ecm=g.time+4;g.auxAt=g.time+12;say('Jamming · 4 s');return}
 if(!A&&(!held.fire||p.cd>0))return
 let all=g.enemies.filter(e=>dist(p,e)<(A?590:w.range)&&!blocker(p,e)).sort((a,b)=>dist(p,a)-dist(p,b))
-let e=all.includes(gunLock)?gunLock:all[0]
+let e=all.includes(gunLock)?gunLock:(!A&&g.fit.weapon!=='trackingLaser'?all.find(q=>Math.abs(wrap(angle(p,q)-p.a))<=.34):null)||all[0]
 if(!e)return
 if(!A&&g.fit.weapon!=='trackingLaser'&&Math.abs(wrap(angle(p,e)-p.a))>.34){say('Aim nose at target',.5);return}
 if(A&&aux==='rocketPod'&&!g.rockets||!A&&g.fit.weapon==='long'&&!g.ammo){say('Empty · reload in port',1);return}
@@ -223,13 +327,13 @@ else{p.cd=w.delay;if(g.fit.weapon==='long')g.ammo--}
 e.hit=g.time;e.hp-=A?aux==='rocketPod'?6:2:w.power;shots.push({x:p.x,y:p.y,to:e,t:.14,col:A?gold:mint})
 if(e.hp<=0&&e.mark===23&&j?.t==='capture'){target().disabled=true;target().known=true;g.way=j.id;say('Drive offline · attach tow',5)}
 else if(e.hp<=0){if(e.mark){sites[e.mark].used=true;g.jobs.find(t=>t.id===e.mark).done=true;if(j?.t==='bounty'&&j.id===e.mark)finish(true)}
-g.kills++;g.cr+=30;sites.push({x:e.x,y:e.y,name:'Raider scrap',type:'wreck',known:true,scrap:true});if(!e.mark)say('Raider down · 30 cr',1.6)}
+g.kills++;g.cr+=30;sites.push({x:e.x,y:e.y,name:e.salvaged?'Module cache':'Raider scrap',part:e.salvaged,type:'wreck',known:true,scrap:true});if(!e.mark)say('Raider down · 30 cr',1.6)}
 }
 function setTab(k){filter=k;hint='';station()}
 function adjust(id){let next={...g.fit,[filter]:id||null};hint=fitError410(next);if(!hint){g.fit=next;refresh();hint='Fitted · '+(CAREER_NAMES[id]||'Empty')}station()}
 function purchase(id,sell){let entry=CAREER_SHOP.find(x=>x.id===id)
 if(sell){if(Object.values(g.fit).includes(id)||!g.owned[id])return;delete g.owned[id];g.cr+=Math.floor(entry.cost*.55)}
-else{if(g.owned[id]||g.cr<entry.cost)return;g.cr-=entry.cost;g.owned[id]=1}
+else{if(!entry||!available(id)||g.owned[id]||g.cr<entry.cost)return;g.shelves[g.dock]=g.shelves[g.dock].filter(x=>x!==id);g.cr-=entry.cost;g.owned[id]=1}
 hint=(sell?'Sold ':'Stored in hangar · ')+CAREER_NAMES[id];station()}
 function preset(i,write){let a=presets410()[i]
 if(write){a.fit={...g.fit};hint='Saved '+a.name}
@@ -239,12 +343,13 @@ function spec(id){let q=PARTS[id],w=MODULES[id]
 return (q.thrust?'Thrust '+q.thrust:q.sensor?'Range '+q.sensor*140:q.shield?'Shield '+q.shield:w?.damage?(id==='trackingLaser'?'Turret':'Fixed')+' · '+w.damage+' dmg / '+(id==='trackingLaser'?470:w.range*130)+' u':({salvageRig:'25% more scrap credits',tractorBeam:'Recover wrecks within 360 u',hullRepairDrone:'Auto repair · 6 HP per sector',ablativeArmor:'Absorb every fourth hull hit point',signalSuppressor:'30% shorter enemy detection',retrothrusters:'35% more braking thrust',shieldCapacitor:'Restore 4 shields once per sector',ionDisruptor:'Slow and damage one pirate',ecm:'Jam pirate guns for 4 s',pointDefense:'Intercept a bolt every 1.5 s',rocketPod:'Three rockets per reload'})[id]||'')+
 (({rapidShield:' · recharge after 2 s',ionDrive:' · ion resistant',vectorDrive:' · fast turn',standard:' · saves fuel',long:' · 6 rounds'})[id]||'') }
 function outfitter(market){
-let h=(market?'': '<canvas id="preview" width="136" height="130" style="float:right;width:86px;margin:4px 8px"></canvas>')+'<div class="box"><b>FRIGATE　/　Power '+stats.power+'/10　 Mass '+stats.mass+'/18　 Space '+stats.used+'/12</b><p>'+slots.map(k=>CAREER_NAMES[g.fit[k]]||'—').join(' · ')+'</p><div class="row">'+slots.map(k=>button(k,"setTab('"+k+"')",filter===k)).join('')+'</div></div><em>'+hint+'</em><div class="grid">'
+let shown=0;let h=(market?'<div class="box"><small>S'+g.sector+' / '+(g.dock===1?'Industrial supply':'Combat systems')+'</small><p>One of each item. Stock stays sold out. Equipped gear must be removed before sale.</p><em>Specialized S2 · Military S4 · Advanced S6 · Experimental S8</em></div>': '<canvas id="preview" width="136" height="130" style="float:right;width:86px;margin:4px 8px"></canvas>')+'<div class="box"><b>FRIGATE　/　Power '+stats.power+'/10　 Mass '+stats.mass+'/18　 Space '+stats.used+'/12</b><p>'+slots.map(k=>CAREER_NAMES[g.fit[k]]||'—').join(' · ')+'</p><div class="row">'+slots.map(k=>button(k+' '+CAREER_SHOP.filter(x=>x.slot===k&&(market?available(x.id)&&!g.owned[x.id]:g.owned[x.id])).length,"setTab('"+k+"')",filter===k)).join('')+'</div></div><em>'+hint+'</em><div class="grid">'
 for(let item of CAREER_SHOP.filter(q=>q.slot===filter)){
 let {id,cost}=item,a=PARTS[id],owned=g.owned[id],on=id===g.fit[filter],error=owned?fitError410({...g.fit,[filter]:id}):''
-if(!market&&!owned)continue
-h+='<div class="box"><b>'+CAREER_NAMES[id]+'</b><p>'+spec(id)+'<br>Power '+a.p+' · Mass '+a.m+' · Space '+a.s+'</p>'+(market?button(owned?'Sell '+Math.floor(cost*.55):'Buy '+cost,"purchase('"+id+"',"+!!owned+")",on||!owned&&cost>g.cr):button(on?'Installed':error||'Install',"adjust('"+id+"')",on||!!error))+'</div>'}
+if(!owned&&(!market||!available(id)))continue;shown++
+h+='<div class="box"><small>'+gradeNames[tier(id)]+' · '+(owned?'Owned':'1 available')+'</small><br><b>'+CAREER_NAMES[id]+'</b><p>'+spec(id)+'<br>Power '+a.p+' · Mass '+a.m+' · Space '+a.s+'</p>'+(market?button(owned?'Sell '+Math.floor(cost*.55):'Buy '+cost,"purchase('"+id+"',"+!!owned+")",on||!owned&&cost>g.cr):button(on?'Installed':error||'Install',"adjust('"+id+"')",on||!!error))+'</div>'}
 h+='</div>'
+if(!shown)h+='<p>No '+filter+' equipment '+(market?'at this port.':'in storage.')+'</p>'
 if(!market){if(!['drive','weapon'].includes(filter))h+=button('Remove '+filter,"adjust('')",!g.fit[filter]);h+='<div class="box"><small>SAVED LOADOUTS</small>'+presets410().map((a,i)=>'<div class="row">'+button('Save','preset('+i+',true)')+button('Load','preset('+i+',false)',!a.fit)+a.name+' · '+(a.fit?Object.values(a.fit).filter(Boolean).map(id=>CAREER_NAMES[id]).join(' / '):'Empty')+'</div>').join('')+'</div>'}
 return h}
 function reloadAmmo(){if(g.cr>=35){g.cr-=35;g.ammo=6;g.rockets=3;station()}}
@@ -252,7 +357,7 @@ function rnd(seed){return ()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/429
 function bind(v){g=v;p=g.player;sites=g.sites;shots=[];note='';until=0}
 function save(){try{localStorage.setItem(saveKey,JSON.stringify(g))}catch{storage=false}}
 function say(t,n=4){note=t;until=g.time+n}
-function addFoe(o,raid=false){g.enemies.push({...o,bx:o.x,by:o.y,a:0,vx:0,vy:0,skill:2,role:raid?"Raider":["Hunter","Lancer","Corsair"][g.enemies.length%3],hp:raid?7:12,cd:1.6,raid,phase:g.enemies.length*2.4})}
+function addFoe(o,raid=false){g.enemies.push({...o,bx:o.x,by:o.y,a:0,vx:0,vy:0,skill:2,role:raid?"Raider":["Hunter","Lancer","Corsair"][g.enemies.length%3],hp:raid?7:12,cd:1.6,raid,phase:g.enemies.length*2.4});if(g.shelves)arm(g.enemies.at(-1))}
 function generate(seed,travel=false){
 bind({seed,time:0,player:{x:1200,y:5100,vx:0,vy:0,a:0,hp:30,shield:8,fuel:100,cd:0,grace:0},cr:160,pods:1,rescue:1,permits:0,way:1,sites:[],rocks:[],fields:[],enemies:[],traffic:[],fog:{},jobs:[],dock:null,job:null,stock:[0,4,3],gear:[],fit:{},kills:0,spent:0,stage:0})
 let rand=rnd(seed),between=(a,b)=>a+rand()*(b-a)
@@ -270,7 +375,7 @@ for(let t of ['bounty','capture']){let q=space(1220);put(t==='bounty'?'Red Wake'
 for(let i=0;i<4;i++)g.traffic.push({...sites[1],to:[2,4,0,2][i],a:0,rate:64+i*15})
 for(let [t,id,home,reward] of [['escort',5,1,210],['tow',6,1,255],['defense',1,1,175],['rescue',7,1,195],['defense',4,1,300],['survey',8,2,200],['recovery',9,2,225],['defense',2,2,240],['escort',10,2,260],['tow',11,2,280],['delivery',2,1,155],['bounty',22,1,245],['capture',23,2,350],['supply',4,2,270],['patrol',8,1,220],['restore',3,2,330]])g.jobs.push({t,id,home,reward})
 for(let j of g.jobs){let q=sites[j.id];j.signal={x:q.x+between(-400,400),y:q.y+between(-400,400)}}
-prepare();discover();if(!travel)save()
+prepare();discover();if(!travel){seedEconomy();save()}
 }
 const range=()=>stats.sensorRange*140,target=()=>g.job&&sites[g.job.id],safe=()=>[0,1,2].some(i=>dist(p,sites[i])<440)
 function discover(){let r=range()
@@ -285,7 +390,7 @@ j.done=true;if(tracker(j.t)){o.used=true;for(let e of g.enemies)if(e.mark===j.id
 if(['escort','tow','rescue','recovery'].includes(j.t))o.used=true
 for(let e of g.enemies)e.raid=false;g.job=null
 if(ok){let i=intel();g.cr+=j.reward;g.permits++;if(i!=null)sites[i].known=true;else g.cr+=75
-g.way=g.permits>=2&&sites[3].known?3:j.home;say('Paid '+j.reward+' cr · +1 permit · '+(i!=null?sites[i].name+' charted':'75 cr bonus'),7)}
+g.way=g.permits>=2&&sites[3].known?3:j.home;say('Paid '+j.reward+' cr · +1 permit · '+(i!=null?sites[i].name+' charted':'75 cr bonus')+award(j.part),8)}
 else{if(j.t==='defense'){g.stock[j.home]=Math.max(0,g.stock[j.home]-1);o.hp=15}g.way=j.home;say('Contract lost'+(j.t==='defense'?' · station lost a fuel pack':''),6)}
 }
 function accept(i){let j=g.jobs[i];if(g.job||j.done)return;j.done=true;g.job={...j};let o=target()
@@ -313,7 +418,7 @@ let [,i,t]=a,o=sites[i],j=g.job
 if(t==='dock'){hint='';if(j?.link&&j.home===i&&['escort','tow','capture'].includes(j.t)&&dist(target(),o)>=380){say('Regroup first · '+face(angle(p,target()))+' · '+Math.round(dist(p,target()))+' u');return}if(j&&((j.link&&j.home===i&&(!['escort','tow','capture'].includes(j.t)||dist(target(),o)<380))||(j.t==='delivery'&&j.id===i)))finish(true)
 p.vx=p.vy=0;g.dock=i;portTab=0;station()}
 if(t==='gate'||t==='back'){if(g.job)say('Finish or abandon the contract first');else if(t==='gate'&&(g.enemies.length||g.permits<2))say('Clear all pirates and earn two permits');else if(p.fuel<7)say('Transit needs 6 fuel plus 1 reserve');else arrive(t==='back')}
-if(t==='loot'){o.used=true;let cash=g.fit.utility==='salvageRig'?81:65;g.cr+=cash;g.fuelLoot=(g.fuelLoot||0)+1;let fuel=o.scrap?2:7;p.fuel=Math.min(100,p.fuel+fuel);if(g.fuelLoot%3===0){g.permits++;sites[3].known=true;g.way=3;say('Recovered gate key · +1 permit')}else say('Recovered '+cash+' cr · up to '+fuel+' fuel')}
+if(t==='loot')takeLoot(o)
 if(t==='hail'){let n=g.jobs.findIndex(q=>q.id===i&&!q.done),h=g.jobs[n].home;sites[h].known=true;panel('hail','<h2>'+o.name+' · distress</h2><p>Help requested by '+sites[h].name+'. Station location transmitted.</p>'+contract(n)+button('Decline','resume()'))}
 if(t==='link'){if(j.t==='supply'){if(p.fuel<15){say('Carry at least 15 fuel');return}p.fuel-=12;finish(true)}
 else if(j.t==='restore'){g.permits++;finish(true);say('Repair complete · both permits secured')}
@@ -335,7 +440,7 @@ g.time+=dt;systems(dt);p.cd-=dt;p.grace-=dt
 let j=g.job,field=g.fields.find(o=>dist(p,o)<o.r),ion=field?.type==='ion',tow=j?.link&&['tow','capture'].includes(j.t)
 p.zone=field?.type||''
 let x=stick.x+Number(!!held.d)-Number(!!held.a),y=stick.y+Number(!!held.s)-Number(!!held.w),mag=Math.min(1,Math.hypot(x,y))
-pilot(dt,{x,y,mag,brake:held.brake},(4200/(stats.mass+8)*(PARTS[g.fit.drive].thrust/6))*(tow?.65:1)*(held.boost?1.7:1)*(ion?(g.fit.drive==='ionDrive'?.9:.57):1))
+pilot(dt,{x,y,mag,aimOnly:aim5,brake:held.brake},(4200/(stats.mass+8)*(PARTS[g.fit.drive].thrust/6))*(tow?.65:1)*(held.boost?1.7:1)*(ion?(g.fit.drive==='ionDrive'?.9:.57):1))
 for(let o of g.rocks){let d=dist(p,o),a=angle(o,p),u=Math.cos(a),v=Math.sin(a)
 if(d<o.r+19){let dot=(p.vx-o.vx)*u+(p.vy-o.vy)*v;p.x=o.x+u*(o.r+20);p.y=o.y+v*(o.r+20);if(dot<0){p.vx-=1.38*dot*u;p.vy-=1.38*dot*v;if(dot< -55&&p.grace<=0){damage(Math.ceil(-dot/55));p.grace=1;say('Impact · '+Math.ceil(-dot/55)+' damage',1.5)}}}}
 if(p.zone==='debris'&&speed(p)>150&&p.grace<=0){damage(2);p.grace=1.4;say('Debris · slow below 150',1)}
@@ -368,23 +473,25 @@ if(g[key]>0){g[key]--;if(g.job)finish(false);Object.assign(p,{x:sites[1].x,y:sit
 else{g.end=dead?'Ship lost':'Out of fuel';endScreen()}}
 }
 function button(label,action,off=false,hot=false){return '<button '+(hot?'class="hot" ':'')+(off?'disabled ':'')+'onclick="'+action+'">'+label+'</button>'}
-function clearKeys(){held={};stick={x:0,y:0};$('knob').style.transform='';document.querySelectorAll('.down').forEach(b=>b.classList.remove('down'))}
+let aim5=false
+function toggleAim(){aim5=!aim5;$('aim5').className=aim5?'active':'';say(aim5?'Aim only · tap Aim again for thrust':'Thrust enabled',2)}
+function clearKeys(){aim5=false;$('aim5').className='';held={};stick={x:0,y:0};$('knob').style.transform='';document.querySelectorAll('.down').forEach(b=>b.classList.remove('down'))}
 function panel(m,html){mode=m;clearKeys();$('hud').hidden=true;$('veil').hidden=false;$('panel').innerHTML=html;$('panel').scrollTop=0;save()}
 function resume(){if(g.end)return endScreen();if(g.dock)return station();mode='fly';$('hud').hidden=false;$('veil').hidden=true;save()}
 function launch(){g.dock=null;resume()}
 function endScreen(){panel('end','<small>THE DRIFT / SECTOR REPORT</small><h1>'+g.end+'</h1><p>'+Math.floor(g.time/60)+' min · '+g.permits+' permits · '+g.kills+' raiders · '+g.cr+' cr</p>'+button('New sector','newGame()',false,true))}
 const packages=[
  {id:'courier',name:'Needle',role:'Nimble courier',tag:'OUTRUN TROUBLE',fit:{drive:'fast',sensor:'basic',weapon:'laser',shield:'lightShield',utility:null},description:'Fast interceptor thrusters and a light defensive screen. Reach objectives quickly, but a thin shield punishes mistakes.',weakness:'Lower protection. A risky choice when ambushed.',advice:'For pilots who value speed, escape routes, and choosing their fights.'},
- {id:'gunship',name:'Rook',role:'Slow gunship',tag:'WIN THE SHOOTOUT',fit:{drive:'standard',sensor:'basic',weapon:'medium',shield:'mediumShield',utility:null},description:'An aging but capable beam cannon and medium shields fitted to a slow, economical drive. Holds its ground better than it runs.',weakness:'Slow travel and disengagement; stronger opponents can pin it down.',advice:'For pilots who expect to fight for their contracts.'},
+ {id:'gunship',name:'Rook',role:'Patrol frigate',tag:'HOLD THE LINE',fit:{drive:'standard',sensor:'basic',weapon:'laser',shield:'mediumShield',utility:null},description:'Fixed pulse laser and medium shields on a fuel-efficient drive. Leaves room for heavier weapons. Holds its ground better than it runs.',weakness:'Slow travel and disengagement; stronger opponents can pin it down.',advice:'For pilots who expect to fight for their contracts.'},
  {id:'hauler',name:'Mule',role:'Armored hauler',tag:'BRING IT HOME',fit:{drive:'standard',sensor:'basic',weapon:'laser',shield:'heavyShield',utility:null},description:'Heavy second-hand shields, a light pulse weapon and a low-consumption drive leave more room for salvaged cargo.',weakness:'Slow and lightly armed. Its armor is a shield system, not indestructible hull plating.',advice:'For cautious pilots interested in surviving and recovering valuable salvage.'}
 ]
 function startFit(i){
-if(i>=0){let b=packages[i];g.fit={...b.fit,aux:null};g.owned={trackingLaser:1};for(let id of Object.values(g.fit))if(id)g.owned[id]=1;refresh();p.shield=stats.maxShield}
+if(i>=0){let b=packages[i];g.fit={...b.fit,aux:null};g.owned={};for(let id of Object.values(g.fit))if(id)g.owned[id]=1;refresh();p.shield=stats.maxShield}
 g.chosen=true;resume()}
-function chooseShip(){panel('load','<small>GATE RUN / FRIGATE OUTFITTING</small><h1>Choose your loadout</h1><p>One chassis. Handling follows the installed equipment. Visit the hangar to swap a fixed gun for your spare tracking laser.</p><div class="grid">'+packages.map((b,i)=>'<div class="box"><small>'+b.role+'</small><h2>'+b.name+'</h2><p>'+b.description+'</p>'+button('Fly '+b.name,'startFit('+i+')')+'</div>').join('')+'</div>'+button('Balanced · tracking laser','startFit(-1)',false,true))}
+function chooseShip(){panel('load','<small>GATE RUN / FRIGATE OUTFITTING</small><h1>Choose your loadout</h1><p>One chassis. Handling follows the installed equipment. All packages start with fixed pulse lasers. Aim the nose to fire. Find a turret in salvage or check Farpoint in Sector 2.</p><div class="grid">'+packages.map((b,i)=>'<div class="box"><small>'+b.role+'</small><h2>'+b.name+'</h2><p>'+b.description+'</p>'+button('Fly '+b.name,'startFit('+i+')')+'</div>').join('')+'</div>'+button('Balanced · fixed laser','startFit(-1)',false,true))}
 function newGame(){generate(Math.floor(Math.random()*4294967295));chooseShip()}
 function pause(){if(g.end)return endScreen()
-panel('pause','<small>SPACE PRIVATEER　 /　 SECTOR EXPLORATION LAB　 0.4.0</small><h1>GATE <em>RUN</em></h1><p>0'+g.sector+'　 /　 '+sectors[g.sector-1]+'　 ·　 Seed '+g.seed+'　 ·　 '+Math.floor(g.time)+'s in flight</p><div class="row">'+button(g.dock?'Station':g.time?'Resume':'Enter sector',g.time||g.chosen?'resume()':'chooseShip()',false,true)+button('Sector chart','chart()')+button('New seed','confirmReset()')+'</div><div class="box"><b>'+objective()+'</b><p>'+g.permits+'/2 permits · '+g.kills+' raiders · '+g.cr+' cr · '+g.pods+' pods · '+g.rescue+' rescues</p>'+(g.job?button('Abandon contract','finish(false);pause()'):'')+'</div><div class="grid"><div><b>01 / Find Kestrel</b><p>Steer along the amber bearing. Coast with the stick released. Brake early and dock within 230 u below 55 u/s.</p></div><div><b>02 / Earn passage</b><p>Clear every hostile and earn two permits. Use Chart → Hunt for a refreshed intercept. Each contract or three wrecks earns a permit. Finish active jobs before transit.</p></div><div><b>03 / Survive</b><p>Hold Fire to track nearby pirates. Violet ion clouds cut thrust and shield recharge. Slow below 150 through amber debris. Fuel burns under thrust only. Fixed weapons require nose aim. Reload at ports.</p></div></div><p>WASD / arrows · Space brake · Shift boost · F fire · Q lock · X aux · E interact · M chart · Esc log. Landscape recommended. '+(storage?'Local autosave.':'Storage unavailable.')+'</p>')}
+panel('pause','<small>SPACE PRIVATEER　 /　 SECTOR EXPLORATION LAB　 0.5.0</small><h1>GATE <em>RUN</em></h1><p>0'+g.sector+'　 /　 '+sectors[g.sector-1]+'　 ·　 Seed '+g.seed+'　 ·　 '+Math.floor(g.time)+'s in flight</p><div class="row">'+button(g.dock?'Station':g.time?'Resume':'Enter sector',g.time||g.chosen?'resume()':'chooseShip()',false,true)+button('Sector chart','chart()')+button('New seed','confirmReset()')+'</div><div class="box"><b>'+objective()+'</b><p>'+g.permits+'/2 permits · '+g.kills+' raiders · '+g.cr+' cr · '+g.pods+' pods · '+g.rescue+' rescues</p>'+(g.job?button('Abandon contract','finish(false);pause()'):'')+'</div><div class="grid"><div><b>01 / Find Kestrel</b><p>Steer along the amber bearing. Coast with the stick released. Brake early and dock within 230 u below 55 u/s.</p></div><div><b>02 / Earn passage</b><p>Clear every hostile and earn two permits. Use Chart → Hunt for a refreshed intercept. Each contract or three wrecks earns a permit. Finish active jobs before transit.</p></div><div><b>03 / Survive</b><p>Toggle Aim to rotate without thrust. Point at a pirate and hold Fire. Turrets track automatically. Violet ion clouds cut thrust and shield recharge. Slow below 150 through amber debris. Fuel burns under thrust only. Fixed weapons require nose aim. Reload at ports.</p></div></div><p>WASD / arrows · Space brake · Shift boost · F fire · R aim toggle · Q lock · X aux · E interact · M chart · Esc log. Landscape recommended. '+(storage?'Local autosave.':'Storage unavailable.')+'</p><div class="row" id="update5"></div>');updateUI()}
 function confirmReset(){panel('reset','<h2>Replace this sector?</h2><p>This discards the current run.</p>'+button('Keep run','resume()')+' '+button('Start over','newGame()'))}
 function trade(id,cost){if(g.cr<cost)return;g.cr-=cost
 if(id==='fuel'){g.stock[g.dock]--;p.fuel=Math.min(100,p.fuel+25)}
@@ -393,10 +500,11 @@ else if(['pods','rescue'].includes(id)){g[id]++;g[id+'Bought']=true}
 else if(id==='info'){let i=intel();if(i!=null)sites[i].known=true}
 station()}
 const tips={escort:'Follow the signal. Hail, then keep the ship within 750 u to port.',tow:'Match speed and attach. Deliver to the issuing station.',defense:'Approach the facility. Stop three raiders before it falls.',rescue:'Pick up survivors and return to the issuing station.',survey:'Investigate the beacon at low speed.',recovery:'Pick up the log and bring it back.',delivery:'Dock at the destination with the sealed cargo.',patrol:'Reach Relay 8 and clear two interceptors.',bounty:'Track the moving signal and defeat Red Wake.',capture:'Disable the Runner, then tow it back to port.',supply:'Deliver 12 fuel to the mine. Keep at least 3 in reserve.',restore:'Install the port’s spare gate core for two permits.'}
-function contract(i){let j=g.jobs[i],q=sites[j.id];return '<div class="box"><small>'+j.t.toUpperCase()+' / '+(q.known?'LOCATED':['defense','delivery','survey','supply','patrol','restore'].includes(j.t)?'EXACT ON ACCEPT':'SEARCH ±600 U')+'</small><h2>'+q.name+'</h2><p>'+tips[j.t]+'</p><p>'+j.reward+' cr · '+(j.t==='restore'?'2 permits':'permit')+' · '+(intel()!=null?'new intel':'75 cr bonus')+'</p>'+button('Accept & launch','accept('+i+')',!!g.job)+'</div>'}
+function contract(i){let j=g.jobs[i],q=sites[j.id];return '<div class="box"><small>'+j.t.toUpperCase()+' / '+(q.known?'LOCATED':['defense','delivery','survey','supply','patrol','restore'].includes(j.t)?'EXACT ON ACCEPT':'SEARCH ±600 U')+'</small><h2>'+q.name+'</h2><p>'+tips[j.t]+'</p><p>'+j.reward+' cr · '+(j.t==='restore'?'2 permits':'permit')+' · '+(intel()!=null?'new intel':'75 cr bonus')+(j.part?'<br><em>+ '+CAREER_NAMES[j.part]+'</em>':'')+'</p>'+button('Accept & launch','accept('+i+')',!!g.job)+'</div>'}
 function station(){let i=g.dock,price=i===1?48:35,fix=(30-p.hp)*3
 let buy=(name,id,n,off=false)=>button(name+(n?' · '+n+' cr':''),"trade('"+id+"',"+n+")",off||n>g.cr)
 let html='<small>BERTH 0'+i+'　 /　 '+g.cr+' CR　 /　 FUEL '+Math.floor(p.fuel)+'　 /　 HULL '+p.hp+'/30　 /　 '+g.permits+' PERMITS</small><h2>'+sites[i].name+' Station</h2><div class="row">'+button('Depart','launch()',false,true)+['Services','Contracts','Hangar','Market'].map((x,k)=>button(x,'hint=String();portTab='+k+';station()',portTab===k)).join('')+button('Chart','chart()')+'</div><p>'+(until>g.time?note:'')+'</p>'
+if(portTab===0&&g.lastFind)html+='<em>Last recovery · '+g.lastFind+'</em>'
 if(portTab===0)html+='<div class="box row">'+buy('+25 fuel ×'+g.stock[i],'fuel',price,!g.stock[i]||p.fuel>=100)+buy('Repair','repair',fix,!fix)+buy('Pod','pods',200,g.podsBought)+buy('Rescue','rescue',125,g.rescueBought)+buy('Navigation fix','info',170,intel()==null)+'</div><p>Stock is finite. One spare pod and one fuel rescue available per sector. Coasting is free. Transit costs 6 fuel plus 1 in reserve.</p>'
 if(portTab===1){let list=g.jobs.map((j,k)=>j.home===i&&!j.done?contract(k):'').join('');html+=(g.job?'<div class="box">'+objective()+' '+button('Abandon','finish(false);station()')+'</div>':'')+'<div class="grid">'+(list||'No further contracts here.')+'</div>'}
 if(portTab===0)html+=button('Reload launchers · 35 cr','reloadAmmo()',g.cr<35||g.ammo===6&&g.rockets===3)
@@ -424,7 +532,7 @@ m.onpointerdown=e=>{let rect=m.getBoundingClientRect(),q={x:(e.clientX-rect.left
 let pick=sites.filter(o=>o.known&&!o.used&&dist(o,q)<W*18/rect.width).sort((a,b)=>dist(q,a)-dist(q,b))[0]
 g.way=pick?sites.indexOf(pick):-1;g.pin=q;chart();$('caption').textContent=(pick||q).name+' · '+Math.round(dist(p,pick||q))+' u · Fly there manually.'}}
 function track(){let j=g.job;g.way=j?j.link?j.home:target().known?j.id:-2:g.permits>=2&&sites[3].known?3:1;chart()}
-function vessel(o,hull,r,thrust=0){let appearance={hull,palette:hull},fit=hull==='wedge'?g.fit:{drive:'standard',weapon:hull==='shark'?'laser':null}
+function vessel(o,hull,r,thrust=0){let appearance={hull,palette:hull},fit=hull==='wedge'?g.fit:{drive:o.drive||'standard',weapon:hull==='shark'?o.weapon:null}
 art52Render(c,o,{appearance,...art52Geometry(appearance,r),parts:art52Parts(fit)},{shield:false,thrust,time:g.time})}
 function building(q,i){
 c.save();c.translate(q.x,q.y)
@@ -485,14 +593,14 @@ function drag(e){let q=joy.getBoundingClientRect(),x=(e.clientX-q.left)/q.width*
 joy.onpointerdown=e=>{joy.setPointerCapture(e.pointerId);drag(e)};joy.onpointermove=e=>{if(joy.hasPointerCapture(e.pointerId))drag(e)}
 joy.onlostpointercapture=joy.onpointerup=joy.onpointercancel=()=>{stick={x:0,y:0};$('knob').style.transform=''}
 function key(e){return ({arrowup:'w',arrowdown:'s',arrowleft:'a',arrowright:'d',' ':'brake',shift:'boost',f:'fire',x:'aux'})[e.key.toLowerCase()]||e.key.toLowerCase()}
-window.onkeydown=e=>{let k=key(e);if(k==='brake')e.preventDefault();if(e.repeat)return;if(k==='escape'||k==='m'){if(mode==='fly')k==='m'?chart():pause();else resume();return}if(mode==='fly'){if(k==='q')cycle();else if(k==='e')interact();else held[k]=true}}
+window.onkeydown=e=>{let k=key(e);if(k==='brake')e.preventDefault();if(e.repeat)return;if(k==='escape'||k==='m'){if(mode==='fly')k==='m'?chart():pause();else resume();return}if(mode==='fly'){if(k==='r')toggleAim();else if(k==='q')cycle();else if(k==='e')interact();else held[k]=true}}
 window.onkeyup=e=>held[key(e)]=false
 window.onresize=resize;window.onblur=()=>{if(mode==='fly')pause()};window.onpagehide=save
-document.onvisibilitychange=()=>{if(document.hidden){if(mode==='fly')pause();save()}}
+document.onvisibilitychange=()=>{if(document.hidden){if(mode==='fly')pause();save()}else check5()}
 let last=0,checkpoint=0
 function loop(now){let dt=Math.min(.12,(now-last)/1000);last=now
 if(mode==='fly'){while(dt>0&&mode==='fly'){let step=Math.min(dt,1/60);tick(step);dt-=step}render();if(now-checkpoint>2500){save();checkpoint=now}}
 requestAnimationFrame(loop)}
-resize();try{let v=JSON.parse(localStorage.getItem(saveKey));if(v){bind(v);refresh()}}catch{}
-if(!g)generate(Math.floor(Math.random()*4294967295));render();pause();requestAnimationFrame(loop)
+resize();try{let v=JSON.parse(localStorage.getItem(saveKey));if(v){bind(v);if(!g.time&&!g.chosen&&g.fit.weapon==="trackingLaser"){g.fit.weapon="laser";delete g.owned.trackingLaser}seedEconomy();refresh()}}catch{}
+if(!g)generate(Math.floor(Math.random()*4294967295));render();pause();requestAnimationFrame(loop);check5()
 </script></html>
