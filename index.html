@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><title>Gate Run • The Drift • Sector Lab v0.5.6</title><style>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><title>Gate Run • The Drift • Sector Lab v0.5.7</title><style>
 #panel{border:1px solid #85765a;background:linear-gradient(135deg,#252d30,#101922 54%,#0b161c);box-shadow:inset 0 4px #b48646}
 #panel .box{border-left:3px solid #a78455;background:linear-gradient(120deg,#243137,#14212a);box-shadow:inset 0 1px #ffffff12}
 #panel button{border-radius:4px;box-shadow:inset 0 2px #ffffff1f,0 2px 2px #030b12}
@@ -225,21 +225,26 @@ function holdUI(){
  return '<div class="box"><b>HOLD　'+g.manifest.length+'/'+stats.cargo+'　 ·　 '+loadedMass()+'/18 mass</b>'+g.manifest.map((b,i)=>'<div class="row">'+b.name+' · '+b.mass+(b.sealed?' · Contract':button('Jettison','dropBox('+i+')'))+'</div>').join('')+'</div>'
 }
 function dropBox(i){if(g.manifest[i]?.sealed)return;g.manifest.splice(i,1);if(g.scan?.ready)recover();else pause()}
+function scrapValue(wreck){
+ if(wreck.scrap)return 0
+ return g.fit.utility==='salvageRig'?38:30
+}
 function unload(){
  for(let b of g.manifest)if(!b.sealed){if(b.part)award(b.part);else g.cr+=b.cash;record('Delivered '+b.name+(b.cash?' · '+b.cash+' cr':''))}
  g.manifest=g.manifest.filter(b=>b.sealed)
 }
 function recover(){
  let o=sites[g.scan.i]
- panel('salvage','<small>RECOVERY / '+o.name+'</small><h2>Select cargo</h2><p>Fuel transfers now. Dock to sell scrap or store gear. Each wreck counts once.</p>'+
- button('Scrap · 2 mass · '+(g.fit.utility==='salvageRig'?81:65)+' cr','collect(1)',!fits(2))+
+ let cash=scrapValue(o)
+ panel('salvage','<small>RECOVERY / '+o.name+'</small><h2>'+(!cash&&!o.part?'Recover fuel':'Select cargo')+'</h2><p>Fuel transfers now. Dock to sell scrap or store gear. Each wreck counts once.</p>'+
+ (cash?button('Scrap · 2 mass · '+cash+' cr','collect(1)',!fits(2)):'')+
  (o.part?button(CAREER_NAMES[o.part]+' · 1 mass','collect(2)',!fits(1)):'')+
  button('Fuel only','collect(0)')+button('Leave','g.scan=null;resume()')+holdUI())
 }
 function collect(choice){
- let o=sites[g.scan.i],cash=g.fit.utility==='salvageRig'?81:65
+ let o=sites[g.scan.i],cash=scrapValue(o)
  if(o.used||!g.scan.ready)return
- if(choice===1&&fits(2))g.manifest.push({name:'Scrap',mass:2,cash})
+ if(choice===1&&cash&&fits(2))g.manifest.push({name:'Scrap',mass:2,cash})
  else if(choice===2&&o.part&&fits(1))g.manifest.push({name:CAREER_NAMES[o.part],mass:1,part:o.part})
  else if(choice)return
  g.scan=null;g.metrics.salvage++;takeLoot(o);resume()
@@ -354,7 +359,7 @@ function readRun(raw){
  let {gateRun,run:v}=JSON.parse(raw,(k,x)=>{
  if(['__proto__','constructor','prototype'].includes(k)||/[<>&"'\\]/.test(k)||typeof x==='string'&&/[<>&"'\\]/.test(x)||typeof x==='number'&&!Number.isFinite(x))throw Error()
  return x})
- if(gateRun!==version5||!v.player||!Number.isFinite(v.player.hp)||!Number.isFinite(v.player.x)||!Number.isFinite(v.player.y)||!hulls.includes(v.paint.hull)||!v.metrics||!v.owned||!v.retrofits||!Array.isArray(v.manifest)||!Array.isArray(v.journal)||!Number.isInteger(v.sector)||!sectors[v.sector-1])throw Error()
+ if(![version5,'0.5.6'].includes(gateRun)||!v.player||!Number.isFinite(v.player.hp)||!Number.isFinite(v.player.x)||!Number.isFinite(v.player.y)||!hulls.includes(v.paint.hull)||!v.metrics||!v.owned||!v.retrofits||!Array.isArray(v.manifest)||!Array.isArray(v.journal)||!Number.isInteger(v.sector)||!sectors[v.sector-1])throw Error()
  for(let area of [v,...Object.values(v.bank)]){
  for(let k of ['sites','enemies','rocks','jobs','traffic','fields','shelves','stock','rounds'])if(!Array.isArray(area[k]))throw Error()
  if(area.sites.length<24||area.jobs.length!==16||area.job&&!area.sites[area.job.id]||area.dock&&![1,2].includes(area.dock))throw Error()
@@ -371,7 +376,7 @@ async function importRun(file){
  let v=readRun(await file.text())
  if(g!==old||mode!=='pause'||!confirm('Replace the current run with '+v.shipName+' in sector '+v.sector+'?'))return
  bind(v);refresh();if(fitError410(g.fit))throw Error();render();pause()
- }catch{bind(old);refresh();pause();alert('Unable to load this file. Choose a Gate Run '+version5+' save.')}
+ }catch{bind(old);refresh();pause();alert('Unable to load this file. Choose a Gate Run v0.5.6 or '+version5+' save.')}
 }
 let wake
 async function cockpit(){
@@ -469,13 +474,13 @@ function award(id){
 }
 function available(id){return marketable(id)&&g.shelves[g.dock]?.includes(id)}
 function takeLoot(o){
- o.used=true;let cash=g.fit.utility==='salvageRig'?81:65,fuel=o.scrap?2:7
+ o.used=true;let fuel=o.scrap?2:7
  p.fuel=Math.min(100,p.fuel+fuel);g.fuelLoot=(g.fuelLoot||0)+1
- let msg='Recovered up to '+fuel+' fuel · dock to unload'
+ let msg='Recovered up to '+fuel+' fuel'
  if(g.fuelLoot%3===0){g.permits++;sites[3].known=true;g.way=3;msg+=' · +1 permit'}
  say(msg)
 }
-const version5='0.5.6'
+const version5='0.5.7'
 let next5='',updateText='',checking5=false
 function updateUI(){
  let el=$('update5')
@@ -530,20 +535,34 @@ if(first&&n%3===0){let flagship=g.enemies.at(-1);flagship.hp=24+n;flagship.role=
 if(first)for(let e of g.enemies)e.uid=null;g.chosen=true;seedEconomy();refresh();discover();say('Sector '+n+' · '+sectors[n-1]);save()
 }
 function updateBlockade(){
-if(!g.enemies.length&&!g.cleared){g.cleared=true;sites[3].known=true;g.way=3;say('Blockade broken · exit coordinates decoded',6)}
-if(g.enemies.length)g.cleared=false
+ let blocked=g.enemies.length>0||g.job?.t==='capture'&&target().disabled
+ if(!blocked&&!g.cleared){g.cleared=true;sites[3].known=true;g.way=3;say('Blockade broken · exit coordinates decoded',6)}
+ if(blocked)g.cleared=false
+}
+const rallyThreshold=3
+function canRally(enemy){
+ return !enemy.raid&&!(g.job?.t==='capture'&&enemy.mark===g.job.id)
+}
+function rallyActive(){
+ if(training)return false
+ const pirates=g.enemies.filter(enemy=>enemy.hp>0&&!enemy.raid)
+ return pirates.length<=rallyThreshold&&pirates.some(canRally)
+}
+function gatePosition(index){
+ const gate=sites[3],a=index*TAU/rallyThreshold
+ return {x:clamp(gate.x+Math.cos(a)*440,100,W-100),y:clamp(gate.y+Math.sin(a)*440,100,H-100)}
 }
 function hunt(){if(g.enemies.length){g.way=-3;g.contact=null;ping()}else g.way=3;chart()}
 function ping(){let o=g.enemies.slice().sort((a,b)=>dist(p,a)-dist(p,b))[0];if(o){g.contact={x:o.x,y:o.y,name:'Intercept'};g.signalAt=g.time+3}}
 function blocker(a,b){let dx=b.x-a.x,dy=b.y-a.y,d=dx*dx+dy*dy||1
 return rocks.some(r=>{if(Math.abs(r.x-a.x)>Math.abs(dx)+90||Math.abs(r.y-a.y)>Math.abs(dy)+90)return false
 let t=clamp(((r.x-a.x)*dx+(r.y-a.y)*dy)/d,0,1);return Math.hypot(r.x-a.x-dx*t,r.y-a.y-dy*t)<r.r})}
-function tactics(e,prey,dt){
+function tactics(e,prey,dt,rallyPoint){
 let role=e.role,t=g.time*.09+e.phase,desired=role==='Lancer'?455:role==='Hunter'?250:role==='Raider'?265:330
-let q=prey||{x:e.bx+Math.cos(t)*670,y:e.by+Math.sin(t)*500}
+let q=prey||rallyPoint||{x:e.bx+Math.cos(t)*670,y:e.by+Math.sin(t)*500}
 if(prey){e.last={x:q.x,y:q.y};e.until=g.time+3+e.skill*2}
-else if(e.until>g.time)q=e.last
-let a=angle(e,q),d=dist(e,q),v=prey?(role==='Hunter'?215:175):115,strafe=0
+else if(!rallyPoint&&e.until>g.time)q=e.last
+let a=angle(e,q),d=dist(e,q),v=prey?(role==='Hunter'?215:175):rallyPoint?clamp((d-35)*1.2,0,200):115,strafe=0
 if(prey){let dodge=g.time-e.hit<.8
 strafe=(dodge?120+e.skill*32:d<desired+230?93:20)*(Math.sin(e.phase+g.time*.62)>0?1:-1)
 v=e.hp<=3&&d<550&&g.time-e.hit<2.3?-135:clamp((d-desired)*1.2,-135,v)}
@@ -684,7 +703,7 @@ if(e.dead)return
 e.dead=true
 if(e.hp<=0&&e.mark===23&&j?.t==='capture'){Object.assign(target(),{x:e.x,y:e.y,vx:e.vx,vy:e.vy,r:26,mass:13,hp:12,disabled:true});j.restart=g.time+(j.variant==='Quick restart'?12:24);target().known=true;g.way=j.id;say('Drive offline · attach tow',5)}
 else if(e.hp<=0){if(e.mark){sites[e.mark].used=true;g.jobs.find(t=>t.id===e.mark).done=true;if(j?.t==='bounty'&&j.id===e.mark)finish(true)}
-g.kills++;g.cr+=30;sites.push({x:e.x,y:e.y,name:e.salvaged?'Module cache':'Raider scrap',part:e.salvaged,type:'wreck',known:true,scrap:true});if(!e.mark)say('Raider down · 30 cr',1.6)}
+g.kills++;sites.push({x:e.x,y:e.y,name:e.salvaged?'Module cache':'Raider wreck',part:e.salvaged,type:'wreck',known:true,scrap:true});if(!e.mark)say('Raider down',1.6)}
 }
 function setTab(k){filter=k;hint='';station()}
 function adjust(id){let next={...g.fit,[filter]:id||null};hint=fitError410(next);if(!hint){g.fit=next;refresh();hint='Fitted · '+(CAREER_NAMES[id]||'Empty')}station()}
@@ -751,14 +770,17 @@ record(g.report)
 j.done=true;if(tracker(j.t)){o.used=true;for(let e of g.enemies)if(e.mark===j.id)e.mark=null}
 if(['escort','tow','rescue','recovery'].includes(j.t))o.used=true
 for(let e of g.enemies)e.raid=false;g.job=null
-if(ok){let i=intel();g.cr+=j.reward;g.permits++;if(i!=null)sites[i].known=true;else g.cr+=75
-g.way=g.permits>=2&&sites[3].known?3:j.home;say('Paid '+j.reward+' cr · +1 permit · '+(i!=null?sites[i].name+' charted':'75 cr bonus')+award(j.part),8)}
+if(ok){let i=intel();g.cr+=j.reward;g.permits++;if(i!=null)sites[i].known=true
+g.way=g.permits>=2&&sites[3].known?3:j.home;say('Paid '+j.reward+' cr · +1 permit'+(i!=null?' · '+sites[i].name+' charted':'')+award(j.part),8)}
 else{if(j.t==='defense'){g.stock[j.home]=Math.max(0,g.stock[j.home]-1);o.hp=15}g.way=j.home;say('Contract lost'+(j.t==='defense'?' · station lost a fuel pack':''),6)}
 }
 function accept(i){let j=g.jobs[i];if(g.job||j.done||freight(j.t)&&!fits(1))return;j.done=true;g.job={...j};let o=target();setupJob(g.job)
 if(['defense','delivery','survey','supply','patrol','restore'].includes(j.t))o.known=true
 g.way=o.known?j.id:-2;g.dock=null;resume();say('Contract accepted · '+objective(),5)}
-function objective(){let j=g.job;if(!j)return g.permits<2?'Earn permits '+g.permits+'/2':g.enemies.length?'Clear '+g.enemies.length+' pirates':'Reach the exit gate'
+function objective(){let j=g.job;if(!j){
+ if(rallyActive())return g.enemies.length+' left · rally at exit · '+(sites[3].known?'Chart → Objective':'Chart → Hunt')
+ return g.permits<2?'Earn permits '+g.permits+'/2':g.enemies.length?'Clear '+g.enemies.length+' pirates':'Reach the exit gate'
+}
 if(j.pods)return j.saved+'/3 aboard · '+(j.link?'Return to '+sites[j.home].name:j.saved?'Rescue or dock at '+sites[j.home].name:'Intercept pods')
 if(j.t==='capture'&&target().disabled&&!j.link)return 'Attach before restart · '+Math.ceil(j.restart-g.time)+'s'
 if(j.link&&['tow','capture'].includes(j.t))return 'Tow to '+sites[j.home].name+' · '+target().hp+' HP · '+Math.round(dist(p,target()))+'/240 u'
@@ -824,17 +846,28 @@ if(j?.t==='patrol'&&!j.started&&dist(p,target())<710){j.started=true;for(let dx 
 if(j?.t==='defense'&&!j.started&&dist(p,target())<780){j.started=true;target().hp=30;wave(j)}
 for(let o of g.traffic){move(o,sites[o.to],o.rate,dt);if(dist(o,sites[o.to])<20)o.to=o.to===1?2:o.to===2?4:1}
 if(g.fit.weapon==="trackingLaser"){let q=g.enemies.includes(gunLock)?gunLock:g.enemies.filter(o=>dist(p,o)<range()).sort((a,b)=>dist(p,a)-dist(p,b))[0];p.turret=q?wrap(angle(p,q)-p.a):0}shoot(dt,j);j=g.job;g.enemies=g.enemies.filter(e=>e.hp>0)
+const rally=rallyActive()
+if(rally&&!g.rallyAnnounced){
+ g.rallyAnnounced=true
+ say('Pirates rallying at the exit gate',6)
+}
+let guardIndex=0
+const playerInPort=safe()
+const suppressed=g.fit.utility==='signalSuppressor'&&!(g.exposed>g.time)
 for(let e of g.enemies){
-let d=dist(p,e),escort=j?.link&&j.t==='escort'&&dist(e,target())<550,prey=e.raid?(j?.t==='patrol'?p:target()):escort?target():!safe()&&d<(g.fit.utility==="signalSuppressor"&&!(g.exposed>g.time)?790:1140)?p:null
+let d=dist(p,e),escort=j?.link&&j.t==='escort'&&dist(e,target())<550
+const rallyPoint=rally&&canRally(e)?gatePosition(guardIndex++):null
+const detectRange=(suppressed?790:1140)+(rallyPoint?300:0)
+let prey=e.raid?(j?.t==='patrol'?p:target()):escort?target():!playerInPort&&d<detectRange?p:null
 if(e.mark){let q=sites[e.mark];q.x=e.x;q.y=e.y
 if(d>range()){q.known=false;if(e.mark&&g.way===e.mark){if(j?.id===e.mark)g.way=-2;else{g.pin={x:q.x,y:q.y,name:'Last contact'};g.way=-1}}}
 if(j?.id===e.mark&&Math.floor(g.time)%6===0){j.signal={x:Math.round(q.x/550)*550,y:Math.round(q.y/550)*550}}}
 e.cd-=dt
-tactics(e,prey,dt)}
+tactics(e,prey,dt,rallyPoint)}
 g.enemies=g.enemies.filter(e=>e.hp>0);j=g.job
 if(j?.t==='capture'&&!target().disabled&&dist(target(),sites[3])<175){g.enemies=g.enemies.filter(e=>e.mark!==j.id);finish(false);j=null}
-updateBlockade();
 if(j&&!j.pods&&target().hp<=0)finish(false);else if(j?.started&&!g.enemies.some(e=>e.raid)){if(j.t==='defense'&&j.wave===1)wave(j);else finish(true)}
+updateBlockade()
 shots=shots.filter(l=>(l.t-=dt)>0)
 if(p.hp<=0||p.fuel<=0){let dead=p.hp<=0,key=dead?'pods':'rescue'
 if(g[key]>0){g.scan=null;if(dead)g.manifest=[];g[key]--;if(g.job)finish(false);Object.assign(p,{x:sites[1].x,y:sites[1].y,hp:dead?18:p.hp,shield:4,vx:0,vy:0,fuel:Math.max(22,p.fuel)});sites[1].known=true;g.cr=Math.floor(g.cr*.65);g.dock=1;unload();portTab=0;say((dead?'Escape pod deployed':'Fuel rescue')+' · 35% credit loss',8);station()}
@@ -859,7 +892,7 @@ if(typeof prompt==='function')rename();g.chosen=true;resume()}
 function chooseShip(){panel('load','<small>GATE RUN / FRIGATE OUTFITTING</small><h1>Choose your loadout</h1><p>One chassis. Handling follows the installed equipment. All packages start with fixed pulse lasers. Aim the nose to fire. Find a turret in salvage or check Farpoint in Sector 2.</p><div class="grid">'+packages.map((b,i)=>'<div class="box"><small>'+b.role+'</small><h2>'+b.name+'</h2><p>'+b.description+'</p>'+button('Fly '+b.name,'startFit('+i+')')+'</div>').join('')+'</div>'+button('Balanced · fixed laser','startFit(-1)',false,true))}
 function newGame(){generate(Math.floor(Math.random()*4294967295));chooseShip()}
 function pause(){if(g.end)return endScreen()
-panel('pause','<small>SPACE PRIVATEER　 /　 SECTOR EXPLORATION LAB　 0.5.6</small><h1>GATE <em>RUN</em></h1><p>0'+g.sector+'　 /　 '+sectors[g.sector-1]+'　 ·　 Seed '+g.seed+'　 ·　 '+Math.floor(g.time)+'s in flight</p><div class="row">'+button(g.dock?'Station':g.time?'Resume':'Enter sector',g.time||g.chosen?'resume()':'chooseShip()',false,true)+button('Sector chart','chart()')+(!training?button('New seed','confirmReset()'):'')+'</div>'+toolsUI()+'<div>'+'</div><div class="box"><b>'+objective()+'</b><p>'+g.permits+'/2 permits · '+g.kills+' raiders · '+g.cr+' cr · '+g.pods+' pods · '+g.rescue+' rescues</p>'+(g.job?button('Abandon contract','finish(false);pause()'):'')+'</div><div class="grid"><div><b>01 / Find Kestrel</b><p>Steer along the amber bearing. Coast with the stick released. Brake early and dock within 230 u below 55 u/s.</p></div><div><b>02 / Earn passage</b><p>Clear every hostile and earn two permits. Use Chart → Hunt for a refreshed intercept. Each contract or three wrecks earns a permit. Brake and hold position during salvage. Dock to unload or use Log to jettison. Finish active jobs before transit.</p></div><div><b>03 / Survive</b><p>Toggle Aim to rotate without thrust. Hold Fire to shoot straight ahead. Beams break asteroids. Mint sights mark a pirate and amber sights mark rock. Turrets track automatically. Violet ion clouds cut thrust and shield recharge. Slow below 150 through amber debris. Fuel burns under thrust only. Fixed weapons require nose aim. Reload at ports.</p></div></div><p>WASD / arrows · Space brake · Shift boost · F fire · R aim toggle · Q lock · X aux · E interact · M chart · Esc log. Landscape recommended. '+(storage?'Local autosave.':'Storage unavailable.')+'</p>'+(training?'':'<div class="row" id="update5"></div>')+'');updateUI()}
+panel('pause','<small>SPACE PRIVATEER　 /　 SECTOR EXPLORATION LAB　 0.5.7</small><h1>GATE <em>RUN</em></h1><p>0'+g.sector+'　 /　 '+sectors[g.sector-1]+'　 ·　 Seed '+g.seed+'　 ·　 '+Math.floor(g.time)+'s in flight</p><div class="row">'+button(g.dock?'Station':g.time?'Resume':'Enter sector',g.time||g.chosen?'resume()':'chooseShip()',false,true)+button('Sector chart','chart()')+(!training?button('New seed','confirmReset()'):'')+'</div>'+toolsUI()+'<div>'+'</div><div class="box"><b>'+objective()+'</b><p>'+g.permits+'/2 permits · '+g.kills+' raiders · '+g.cr+' cr · '+g.pods+' pods · '+g.rescue+' rescues</p>'+(g.job?button('Abandon contract','finish(false);pause()'):'')+'</div><div class="grid"><div><b>01 / Find Kestrel</b><p>Steer along the amber bearing. Coast with the stick released. Brake early and dock within 230 u below 55 u/s.</p></div><div><b>02 / Earn passage</b><p>Clear every hostile and earn two permits. The last three pirates rally at the exit. Use Chart → Hunt to track contacts before charting the gate. Each contract or three wrecks earns a permit. Brake and hold position during salvage. Dock to unload or use Log to jettison. Finish active jobs before transit.</p></div><div><b>03 / Survive</b><p>Toggle Aim to rotate without thrust. Hold Fire to shoot straight ahead. Beams break asteroids. Mint sights mark a pirate and amber sights mark rock. Turrets track automatically. Violet ion clouds cut thrust and shield recharge. Slow below 150 through amber debris. Fuel burns under thrust only. Fixed weapons require nose aim. Reload at ports.</p></div></div><p>WASD / arrows · Space brake · Shift boost · F fire · R aim toggle · Q lock · X aux · E interact · M chart · Esc log. Landscape recommended. '+(storage?'Local autosave.':'Storage unavailable.')+'</p>'+(training?'':'<div class="row" id="update5"></div>')+'');updateUI()}
 function confirmReset(){panel('reset','<h2>Replace this run?</h2><p>This discards the current run.</p>'+button('Keep run','resume()')+' '+button('Start over','newGame()'))}
 function trade(id,cost){if(g.cr<cost)return;g.cr-=cost
 if(id==='fuel'){if(!g.stock[g.dock]){g.cr+=cost;return}g.stock[g.dock]--;p.fuel=Math.min(100,p.fuel+25)}
@@ -868,7 +901,7 @@ else if(['pods','rescue'].includes(id)){g[id]++;g[id+'Bought']=true}
 else if(id==='info'){let i=intel();if(i!=null)sites[i].known=true}
 station()}
 const tips={escort:'Follow the signal. Hail, then keep the ship within 750 u to port.',tow:'Match speed and attach. Deliver to the issuing station.',defense:'Approach the facility. Stop two waves before it falls.',rescue:'Recover three drifting pods. Return early for proportional pay and a permit.',survey:'Investigate the beacon at low speed.',recovery:'Pick up the log and bring it back.',delivery:'Dock at the destination with the sealed cargo.',patrol:'Reach Relay 8 and clear two interceptors.',bounty:'Track the moving signal and defeat Red Wake.',capture:'Disable the Runner, then tow it back to port.',supply:'Deliver 12 fuel to the mine. Keep at least 3 in reserve.',restore:'Install the port’s spare gate core for two permits.'}
-function contract(i){let j=g.jobs[i],q=sites[j.id];return '<div class="box"><small>'+j.t.toUpperCase()+' / '+(q.known?'LOCATED':['defense','delivery','survey','supply','patrol','restore'].includes(j.t)?'EXACT ON ACCEPT':'SEARCH ±600 U')+'</small><h2>'+q.name+'</h2><p>'+tips[j.t]+' '+variant(j)+(freight(j.t)?' · Reserves 1 space and 1 mass':'')+'</p><p>'+j.reward+' cr · '+(j.t==='restore'?'2 permits':'permit')+' · '+(intel()!=null?'new intel':'75 cr bonus')+(j.part?'<br><em>+ '+CAREER_NAMES[j.part]+'</em>':'')+'</p>'+button('Accept & launch','accept('+i+')',!!g.job||freight(j.t)&&!fits(1))+'</div>'}
+function contract(i){let j=g.jobs[i],q=sites[j.id];return '<div class="box"><small>'+j.t.toUpperCase()+' / '+(q.known?'LOCATED':['defense','delivery','survey','supply','patrol','restore'].includes(j.t)?'EXACT ON ACCEPT':'SEARCH ±600 U')+'</small><h2>'+q.name+'</h2><p>'+tips[j.t]+' '+variant(j)+(freight(j.t)?' · Reserves 1 space and 1 mass':'')+'</p><p>'+j.reward+' cr · '+(j.t==='restore'?'2 permits':'permit')+(intel()!=null?' · new intel':'')+(j.part?'<br><em>+ '+CAREER_NAMES[j.part]+'</em>':'')+'</p>'+button('Accept & launch','accept('+i+')',!!g.job||freight(j.t)&&!fits(1))+'</div>'}
 function station(){let i=g.dock,price=i===1?48:35,fix=Math.ceil((30-p.hp)*3*(g.retrofits.workshop?.5:1))
 let buy=(name,id,n,off=false)=>button(name+(n?' · '+n+' cr':''),"trade('"+id+"',"+n+")",off||n>g.cr)
 let html='<small>BERTH 0'+i+'　 /　 '+g.cr+' CR　 /　 FUEL '+Math.floor(p.fuel)+'　 /　 HULL '+p.hp+'/30　 /　 '+g.permits+' PERMITS</small><h2>'+sites[i].name+' Station · '+g.shipName+'</h2><div class="row">'+button('Depart','launch()',false,true)+['Services','Contracts','Hangar','Market'].map((x,k)=>button(x,'hint=String();portTab='+k+';station()',portTab===k)).join('')+button('Chart','chart()')+'</div><p>'+(until>g.time?note:'')+'</p>'
@@ -899,7 +932,13 @@ ring(b,p.x*k,p.y*k,range()*k,mint);ring(b,p.x*k,p.y*k,7,gold,true)
 m.onpointerdown=e=>{let rect=m.getBoundingClientRect(),q={x:(e.clientX-rect.left)*W/rect.width,y:(e.clientY-rect.top)*H/rect.height,name:'Waypoint',known:true}
 let pick=sites.filter(o=>o.known&&!o.used&&dist(o,q)<W*18/rect.width).sort((a,b)=>dist(q,a)-dist(q,b))[0]
 g.way=pick?sites.indexOf(pick):-1;g.pin=q;chart();$('caption').textContent=(pick||q).name+' · '+Math.round(dist(p,pick||q))+' u · Fly there manually.'}}
-function track(){let j=g.job;g.way=j?j.link?j.home:target().known?j.id:-2:g.permits>=2&&sites[3].known?3:1;chart()}
+function track(){
+ const j=g.job
+ if(j)g.way=j.link?j.home:target().known?j.id:-2
+ else if(sites[3].known&&(rallyActive()||g.permits>=2))g.way=3
+ else g.way=1
+ chart()
+}
 function vessel(o,hull,r,thrust=0){let appearance=o===p?g.paint:{hull,palette:hull},fit=hull==='wedge'?g.fit:{drive:o.drive||'standard',weapon:hull==='shark'?o.weapon:o.type==='escort'&&g.job?.link?'trackingLaser':null}
 art52Render(c,o,{appearance,...art52Geometry(appearance,r),parts:art52Parts(fit)},{angle:o.turret||0,flash:o.flash,shield:false,thrust,time:g.time})}
 function building(q,i){
